@@ -2,19 +2,9 @@ name: Windows Surface regression
 
 on:
   pull_request:
-    paths:
-      - 'web/**'
-      - 'worker/**'
-      - 'tools/**'
-      - '.github/workflows/windows-regression.yml'
   push:
     branches:
       - main
-    paths:
-      - 'web/**'
-      - 'worker/**'
-      - 'tools/**'
-      - '.github/workflows/windows-regression.yml'
   workflow_dispatch:
 
 permissions:
