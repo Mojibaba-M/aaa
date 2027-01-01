@@ -41,7 +41,7 @@ const sandbox = {
   Response,
   processLocalDPs: async () => {},
   makeSessionRecord: () => structuredClone(sandbox.session),
-  dbQueueConsumeAndPutSession: async () => 0,
+  dbQueueConsumeAndPutSession: async (key, dps, record) => { saved.push(structuredClone(record)); return 0; },
   logs,
   log: (message) => logs.push(String(message)),
   updateSyncStatus() {},
