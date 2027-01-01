@@ -62,7 +62,7 @@ let saveChain = Promise.resolve();
 const sessionStorageKey = 'active-session';
 async function processLocalDPs() { return { saved: true }; }
 function makeSessionRecord() { return { ...session, inflightBatch: inflightBatch ? { ...inflightBatch, dps: inflightBatch.dps.map(dp => ({ ...dp })) } : null }; }
-async function dbQueueConsumeAndPutSession() { return pending.length; }
+async function dbQueueConsumeAndPutSession(_key, _dps, record) { saved.push({ ...record }); return pending.length; }
 async function allocateHerd() { throw new Error('Unexpected Herd allocation in linked-session test'); }
 ${flushSource}
 this.runFlush = flush;
