@@ -108,11 +108,13 @@ function extract(startMarker, endMarker) {
   const end = app.indexOf(endMarker, start);
 
   if (start < 0 || end < 0) {
-    throw new Error('Cannot extract app.js function: ' + startMarker);
+    throw new Error('Cannot extract app.js function: start=' + startMarker + ' (' + start + '), end=' + endMarker + ' (' + end + '), appLength=' + app.length);
   }
 
   return app.slice(start, end).trim();
 }
+
+console.log('APP EXTRACTION DIAGNOSTICS:', { appPath, appLength: app.length, makeSessionRecord: app.indexOf('function makeSessionRecord()'), persist: app.indexOf('function persist()'), persistPendingQueue: app.indexOf('function persistPendingQueue(dps)'), apiGet: app.indexOf('async function apiGet(path)') });
 
 const onWorkerSource = extract(
   'function onWorker(e)',
