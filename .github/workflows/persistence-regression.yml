@@ -1,0 +1,25 @@
+name: Persistence regression
+on:
+  pull_request:
+    paths:
+      - 'web/app.js'
+      - 'tools/test-app-persistence.mjs'
+      - '.github/workflows/persistence-regression.yml'
+jobs:
+  app-persistence:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source files through GitHub raw
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          mkdir -p web tools
+          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/web/app.js" -o web/app.js
+          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/tools/test-app-persistence.mjs" -o tools/test-app-persistence.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check test syntax
+        run: node --check tools/test-app-persistence.mjs
+      - name: Run durable queue persistence regression
+        run: node tools/test-app-persistence.mjs
