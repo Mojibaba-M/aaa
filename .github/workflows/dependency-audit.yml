@@ -6,6 +6,13 @@ on:
       - 'worker/package.json'
       - 'worker/package-lock.json'
       - '.github/workflows/dependency-audit.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'worker/package.json'
+      - 'worker/package-lock.json'
+      - '.github/workflows/dependency-audit.yml'
 
 permissions:
   contents: read
@@ -16,7 +23,7 @@ jobs:
     steps:
       - name: Download exact pull request source archive
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/puzzle140-source"
           curl --fail --location --silent --show-error "https://codeload.github.com/Mojibaba-M/aaa/zip/${HEAD_SHA}" -o "$RUNNER_TEMP/puzzle140-source.zip"
