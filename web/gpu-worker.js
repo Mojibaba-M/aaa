@@ -1039,13 +1039,23 @@ self.onmessage = async (event) => {
         stop();
         break;
 
-      // Explicit test-harness teardown: destroy the WebGPU device and buffers
-      // before terminating this Worker, so the next test can request an adapter.
-      case 'release-gpu':
+      // Explicit test-harness teardown: wait for the browser to finish
+      // processing device.destroy() before allowing the next Worker to request
+      // an adapter. destroy() initiates loss asynchronously; acknowledging it
+      // immediately can race the next adapter request on constrained devices.
+      case 'release-gpu': {
         running = false;
+        const device = gpu && gpu.device ? gpu.device : null;
         disableGpu('GPU released by test harness');
+        if (device && device.lost) {
+          await Promise.race([
+            device.lost,
+            new Promise(resolve => setTimeout(resolve, 10000))
+          ]);
+        }
         self.postMessage({ type: 'gpu-released' });
         break;
+      }
 
       default:
         throw new Error(
