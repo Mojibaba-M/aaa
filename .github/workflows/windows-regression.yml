@@ -7,6 +7,14 @@ on:
       - 'worker/**'
       - 'tools/**'
       - '.github/workflows/windows-regression.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - 'worker/**'
+      - 'tools/**'
+      - '.github/workflows/windows-regression.yml'
   workflow_dispatch:
 
 permissions:
@@ -22,14 +30,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Download exact pull request source archive
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         shell: pwsh
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'puzzle140-source.zip'
           $destination = Join-Path $env:RUNNER_TEMP 'puzzle140-source'
-          Invoke-WebRequest -Uri "https://codeload.github.com/${{ github.repository }}/zip/$env:HEAD_SHA" -OutFile $archive
+          Invoke-WebRequest -Uri "https://codeload.github.com/${{ github.repository }}/zip/$env:SOURCE_SHA" -OutFile $archive
           Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
           $root = Get-ChildItem -LiteralPath $destination -Directory | Select-Object -First 1
           if (-not $root) { throw 'Source archive did not contain a project directory.' }
