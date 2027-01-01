@@ -228,13 +228,13 @@ const validateConfig = async config => {
 };
 const CONFIG_KEY = 'verified-config';
 const STORE = 'state';
-async function initializeLocalResolver() { resolverReady = true; resolverBlocked = false; resolverInstance = {}; }
-async function replaySavedDPsIntoResolver() {}
 
 ${validAddrSource}
 function isLinkedSession(s = session) { return !!s && Number.isSafeInteger(s.herdId) && s.herdId >= 0 && typeof s.token === 'string' && s.token.length > 0; }
 function isLocalSession(s = session) { return !!s && s.mode === 'local'; }
 ${validateSessionSource}
+async function initializeLocalResolver() { resolverReady = true; resolverBlocked = false; resolverInstance = {}; }
+async function replaySavedDPsIntoResolver() {}
 ${onWorkerSource}
 
 ${bootSource}
