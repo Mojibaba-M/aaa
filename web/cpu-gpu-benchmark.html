@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Puzzle140 CPU vs GPU benchmark</title>
+<style>
+:root{color-scheme:dark;font:15px/1.5 system-ui,Segoe UI,sans-serif;background:#10151d;color:#e8edf5}
+body{max-width:980px;margin:32px auto;padding:0 18px}
+h1{font-size:25px;margin:0 0 8px}p{color:#aab7c8}
+.panel{background:#192230;border:1px solid #344256;border-radius:12px;padding:18px;margin:16px 0}
+button{background:#3478d4;color:white;border:0;border-radius:8px;padding:12px 18px;font-weight:650;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+#status{font-weight:650;color:#9bc5ff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1017;border-radius:8px;padding:14px;min-height:180px;max-height:58vh;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #344256;text-align:left}
+small{color:#aab7c8}
+</style>
+</head>
+<body>
+<h1>Puzzle140: CPU vs GPU benchmark</h1>
+<p>Isolated local benchmark. Same deterministic herd, jump table, DP threshold, rounds and batch count. No API, D1, account, claim or production session is used.</p>
+<div class="panel">
+<table>
+<tr><th>Setting</th><th>Value</th></tr>
+<tr><td>Herd size</td><td>1024 kangaroos</td></tr>
+<tr><td>DP threshold</td><td>8 bits (enough DPs for parity checking)</td></tr>
+<tr><td>Rounds per batch</td><td>32</td></tr>
+<tr><td>Batches per run</td><td>5 (first batch treated as warm-up)</td></tr>
+<tr><td>Paired trials</td><td>3, alternating execution order</td></tr>
+<tr><td>Work per run</td><td>163,840 jumps</td></tr>
+</table>
+<p><small>CPU and GPU runs are sequential to avoid competing for the same Surface resources. GPU results are rejected if any batch silently falls back to CPU.</small></p>
+<button id="run">Run benchmark</button>
+<p id="status">Ready. Close other GPU-heavy tabs before starting.</p>
+</div>
+<div class="panel">
+<h2>Results</h2>
+<div id="summary">No benchmark has run yet.</div>
+</div>
+<div class="panel">
+<h2>Detailed log</h2>
+<pre id="log"></pre>
+</div>
+<script type="module">
+import {
+  PUZZLE, TARGET_PUBKEY, A, W, SPACING, MEAN_JUMP, HERD_SIZE, CONFIG_FINGERPRINT
+} from './engine/params.js';
+
+const $ = id => document.getElementById(id);
+const logLines = [];
+function log(value) {
+  const line = typeof value === 'string' ? value : JSON.stringify(value);
+  logLines.push(line);
+  $('log').textContent = logLines.join('\\n');
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function status(value) { $('status').textContent = value; log(value); }
+const TRIALS = 3, BATCHES = 5, ROUNDS = 32, DP_BITS = 8;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function median(values) {
+  const a = [...values].sort((x,y)=>x-y);
+  return a.length ? (a.length % 2 ? a[(a.length-1)/2] : (a[a.length/2-1]+a[a.length/2])/2) : null;
+}
+function dpKey(dp) { return [dp.index,dp.x,dp.tame ? 1 : 0,String(dp.dist)].join('|'); }
+function sameDpSet(a,b) {
+  const x=a.map(dpKey).sort(), y=b.map(dpKey).sort();
+  return x.length===y.length && x.every((v,i)=>v===y[i]);
+}
+function workerRun(kind, trial) {
+  return new Promise(async (resolve,reject) => {
+    const path = kind === 'gpu' ? './gpu-worker.js' : './cpu-worker.js';
+    const worker = new Worker(path,{type:'module'});
+    const queue=[], waiters=[];
+    let closed=false;
+    const cleanup=()=>{if(!closed){closed=true;worker.terminate();}};
+    worker.onmessage=e=>{
+      const m=e.data||{};
+      const i=waiters.findIndex(w=>w.pred(m));
+      if(i>=0){const w=waiters.splice(i,1)[0];clearTimeout(w.timer);w.resolve(m);}
+      else queue.push(m);
+    };
+    worker.onerror=e=>{const err=new Error(e.message||'Worker error');cleanup();reject(err);};
+    const waitFor=(pred,label,timeout=120000)=>{
+      const i=queue.findIndex(pred);
+      if(i>=0)return Promise.resolve(queue.splice(i,1)[0]);
+      return new Promise((res,rej)=>{
+        const item={pred,resolve:res,timer:setTimeout(()=>{const n=waiters.indexOf(item);if(n>=0)waiters.splice(n,1);rej(new Error('Timeout waiting for '+label));},timeout)};
+        waiters.push(item);
+      });
+    };
+    try {
+      const config={
+        puzzle:PUZZLE,targetPubkey:TARGET_PUBKEY,intervalStart:A.toString(),
+        intervalWidth:W.toString(),spacing:SPACING.toString(),meanJump:MEAN_JUMP.toString(),
+        herdSize:HERD_SIZE,dpBits:DP_BITS,fingerprint:CONFIG_FINGERPRINT,
+        testFixedBatchRounds:ROUNDS,testFixedBatchCount:BATCHES
+      };
+      worker.postMessage({type:'init',config,herdId:0,snapshot:null});
+      const ready=await waitFor(m=>m.type==='ready'||m.type==='error','worker ready');
+      if(ready.type==='error')throw new Error(ready.error);
+      if(kind==='gpu' && (!ready.gpu || ready.gpu.enabled!==true))throw new Error('GPU unavailable: '+(ready.gpu?.reason||'unknown'));
+      log({trial,backend:kind,ready});
+      worker.postMessage({type:'resource-profile',profile:'maximum'});
+      const profile=await waitFor(m=>m.type==='resource-profile'||m.type==='error','maximum profile');
+      if(profile.type==='error')throw new Error(profile.error);
+      const samples=[];
+      const started=performance.now();
+      worker.postMessage({type:'start'});
+      for(let i=0;i<BATCHES;i++){
+        const p=await waitFor(m=>m.type==='progress'||m.type==='error','batch '+(i+1));
+        if(p.type==='error')throw new Error(p.error);
+        if(kind==='gpu' && p.backend!=='gpu')throw new Error('GPU run fell back to '+p.backend+' at batch '+(i+1));
+        if(kind==='cpu' && !p.cpuTiming)throw new Error('CPU benchmark timing seam missing');
+        samples.push(p);
+        status('Trial '+(trial+1)+'/'+TRIALS+': '+kind.toUpperCase()+' batch '+(i+1)+'/'+BATCHES);
+      }
+      const stopped=await waitFor(m=>m.type==='stopped'||m.type==='error','worker stop');
+      if(stopped.type==='error')throw new Error(stopped.error);
+      const wallMs=performance.now()-started;
+      const result={kind,trial,ready,samples,snapshot:stopped.snapshot,wallMs};
+      if(kind==='gpu'){
+        worker.postMessage({type:'release-gpu'});
+        const released=await waitFor(m=>m.type==='gpu-released','GPU device release',20000);
+        log({trial,backend:kind,deviceReleased:true});
+      }
+      cleanup();
+      resolve(result);
+    } catch(e) {
+      cleanup();
+      reject(e);
+    }
+  });
+}
+function compare(cpu,gpu,trial) {
+  const snapshotEqual=JSON.stringify(cpu.snapshot)===JSON.stringify(gpu.snapshot);
+  const perBatch=cpu.samples.map((p,i)=>sameDpSet(p.dps,gpu.samples[i].dps));
+  const jumpsEqual=cpu.samples.at(-1).jumps===gpu.samples.at(-1).jumps;
+  const gpuOnly=gpu.samples.every(p=>p.backend==='gpu'&&p.gpu?.enabled);
+  const pass=snapshotEqual&&perBatch.every(Boolean)&&jumpsEqual&&gpuOnly;
+  log({trial,parity:{snapshotEqual,perBatchDpSetEqual:perBatch,jumpsEqual,gpuOnly,pass}});
+  return {pass,snapshotEqual,perBatch,jumpsEqual,gpuOnly};
+}
+function summarize(results) {
+  const rows={cpu:[],gpu:[]};
+  for(const r of results){
+    const steady=r.samples.slice(1);
+    const ms=steady.map(p=>Number(p.batchMs));
+    const rate=steady.reduce((sum,p)=>sum+(ROUNDS*HERD_SIZE)/(Number(p.batchMs)/1000),0)/steady.length;
+    rows[r.kind].push({trial:r.trial,medianBatchMs:median(ms),steadyJumpsPerSecond:rate,wallMs:r.wallMs});
+  }
+  const cpuRate=median(rows.cpu.map(x=>x.steadyJumpsPerSecond));
+  const gpuRate=median(rows.gpu.map(x=>x.steadyJumpsPerSecond));
+  const speedup=gpuRate/cpuRate;
+  $('summary').innerHTML='<table><tr><th>Metric</th><th>CPU</th><th>GPU</th></tr>'+
+    '<tr><td>Median steady batch time</td><td>'+median(rows.cpu.map(x=>x.medianBatchMs)).toFixed(2)+' ms</td><td>'+median(rows.gpu.map(x=>x.medianBatchMs)).toFixed(2)+' ms</td></tr>'+
+    '<tr><td>Median steady throughput</td><td>'+Math.round(cpuRate).toLocaleString()+' jumps/s</td><td>'+Math.round(gpuRate).toLocaleString()+' jumps/s</td></tr>'+
+    '<tr><td>GPU speedup</td><td colspan="2">'+speedup.toFixed(2)+'x</td></tr></table>';
+  log({summary:{cpu:rows.cpu,gpu:rows.gpu,cpuMedianJumpsPerSecond:cpuRate,gpuMedianJumpsPerSecond:gpuRate,gpuSpeedup:speedup}});
+  return {rows,cpuRate,gpuRate,speedup};
+}
+$('run').addEventListener('click',async()=>{
+  $('run').disabled=true;$('summary').textContent='Running...';logLines.length=0;$('log').textContent='';
+  const results=[];const parity=[];
+  try{
+    if(!window.isSecureContext)throw new Error('Serve this page from localhost.');
+    if(!navigator.gpu)throw new Error('WebGPU is not available in this browser.');
+    log('Started '+new Date().toISOString());
+    log({config:{herdSize:HERD_SIZE,dpBits:DP_BITS,roundsPerBatch:ROUNDS,batches:BATCHES,trials:TRIALS,order:'alternating',apiUsed:false}});
+    for(let t=0;t<TRIALS;t++){
+      const order=t%2===0?['cpu','gpu']:['gpu','cpu'];
+      const pair={};
+      for(const kind of order){
+        status('Trial '+(t+1)+'/'+TRIALS+': starting '+kind.toUpperCase());
+        pair[kind]=await workerRun(kind,t+1);
+        results.push(pair[kind]);
+      }
+      parity.push(compare(pair.cpu,pair.gpu,t+1));
+      if(!parity.at(-1).pass)throw new Error('CPU/GPU parity failed in trial '+(t+1));
+      await sleep(250);
+    }
+    const summary=summarize(results);
+    status('SUCCESS: 3 paired trials passed exact snapshot and DP parity.');
+    log({final:'PASS',allParityPassed:true,summary});
+  }catch(e){
+    status('FAILED: '+(e.message||String(e)));
+    log({final:'FAIL',error:e.stack||String(e)});
+    $('summary').textContent='Benchmark failed. See log.';
+  }finally{$('run').disabled=false;}
+});
+</script>
+</body>
+</html>
