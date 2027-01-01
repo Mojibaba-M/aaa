@@ -407,9 +407,27 @@ function makeKangConfig(dpBits, herdId = 0) {
     spacing: SPACING
   };
 }
-function referenceAfter(jumpedTarget, dpBits, fixedRounds) {
+async function yieldToBrowser() {
+  await new Promise(resolve => setTimeout(resolve, 0));
+}
+
+async function stepYielding(k, rounds, chunkRounds = 8) {
+  const dps = [];
+  let remaining = rounds;
+  while (remaining > 0) {
+    const count = Math.min(chunkRounds, remaining);
+    dps.push(...k.step(count));
+    remaining -= count;
+    await yieldToBrowser();
+  }
+  return dps;
+}
+
+async function referenceAfter(jumpedTarget, dpBits, fixedRounds) {
   const k = new Kangaroo(makeKangConfig(dpBits));
-  while (k.jumped < BigInt(jumpedTarget)) k.step(fixedRounds);
+  while (k.jumped < BigInt(jumpedTarget)) {
+    await stepYielding(k, fixedRounds);
+  }
   if (k.jumped !== BigInt(jumpedTarget)) {
     throw new Error(`reference replay misaligned: ${k.jumped} vs ${jumpedTarget}`);
   }
@@ -572,11 +590,14 @@ $('run').addEventListener('click', async () => {
       const p = await w1.waitFor(m => m.type === 'progress', { desc: `progress ${i + 1}` });
       if (p.jumps - prevJumps !== 32 * HERD_SIZE) jumpCountOk = false;
       prevJumps = p.jumps;
-      for (const dp of p.dps) {
-        dpTotal++;
-        if (!verifyDp(dp)) dpValidOk = false;
-      }
       batches1.push(p);
+      setStatus(`B1: received GPU batch ${i + 1}/3; verifying ${p.dps.length} DP records...`);
+      for (let j = 0; j < p.dps.length; j++) {
+        dpTotal++;
+        if (!verifyDp(p.dps[j])) dpValidOk = false;
+        if ((j + 1) % 8 === 0) await yieldToBrowser();
+      }
+      await yieldToBrowser();
     }
     check(jumpCountOk, 'B1 every progress delta is exactly rounds x herd size',
       batches1.map(p => p.jumps).join(','));
@@ -588,7 +609,7 @@ $('run').addEventListener('click', async () => {
     const stopped1 = await w1.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped after exactly 3 batches' });
     check(BigInt(stopped1.snapshot.jumped) === 3n * 32n * BigInt(HERD_SIZE),
       'B1 Worker stops at exactly three batches', `jumped=${stopped1.snapshot.jumped}`);
-    const ref1 = referenceAfter(stopped1.snapshot.jumped, 8, 32);
+    const ref1 = await referenceAfter(stopped1.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped1.snapshot) === JSON.stringify(ref1.snapshot()),
       'B1 final snapshot byte-identical to CPU reference', `jumped=${stopped1.snapshot.jumped}`);
 
@@ -596,7 +617,7 @@ $('run').addEventListener('click', async () => {
     const refBatches = new Kangaroo(makeKangConfig(8));
     let batchParityOk = true, batchParityDetail = '';
     for (let i = 0; i < batches1.length; i++) {
-      const refDps = refBatches.step(32).map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
+      const refDps = (await stepYielding(refBatches, 32)).map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
       const gotDps = batches1[i].dps.map(dp => `${dp.index}|${dp.x}|${dp.dist}`).sort();
       if (refDps.length !== gotDps.length || refDps.some((v, j) => v !== gotDps[j])) {
         batchParityOk = false;
@@ -610,6 +631,7 @@ $('run').addEventListener('click', async () => {
     const s1 = stopped1.snapshot;
     const rt = Kangaroo.fromSnapshot(makeKangConfig(8), s1).snapshot();
     check(JSON.stringify(rt) === JSON.stringify(s1), 'B1 snapshot round-trips through fromSnapshot');
+    w1.terminate();
 
     setStatus('B2: invalid-jump rollback (patched shader, real Worker)...');
     const patchedInvalid = patchShader(
@@ -630,17 +652,18 @@ $('run').addEventListener('click', async () => {
       batches2.push(await w2.waitFor(m => m.type === 'progress', { desc: `progress w2 ${i + 1}` }));
     }
     const stopped2 = await w2.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w2 after exactly 3 batches' });
-    const ref2 = referenceAfter(stopped2.snapshot.jumped, 8, 32);
+    const ref2 = await referenceAfter(stopped2.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped2.snapshot) === JSON.stringify(ref2.snapshot()),
       'B2 invalid-jump flag forces rollback to exact CPU state', `jumped=${stopped2.snapshot.jumped}`);
     const refB2 = new Kangaroo(makeKangConfig(8));
     let rollbackDpOk = true;
     for (const p of batches2) {
-      const refDps = refB2.step(32).map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
+      const refDps = (await stepYielding(refB2, 32)).map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
       const gotDps = p.dps.map(dp => `${dp.index}|${dp.x}|${dp.dist}`).sort();
       if (refDps.length !== gotDps.length || refDps.some((v, j) => v !== gotDps[j])) rollbackDpOk = false;
     }
     check(rollbackDpOk, 'B2 rollback batches emit CPU DP records only');
+    w2.terminate();
 
     setStatus('B3: overflow rollback (patched shader, real Worker)...');
     const patchedOverflow = patchShader(
@@ -657,9 +680,10 @@ $('run').addEventListener('click', async () => {
     w3.send({ type: 'start' });
     for (let i = 0; i < 3; i++) await w3.waitFor(m => m.type === 'progress', { desc: `progress w3 ${i + 1}` });
     const stopped3 = await w3.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w3 after exactly 3 batches' });
-    const ref3 = referenceAfter(stopped3.snapshot.jumped, 8, 32);
+    const ref3 = await referenceAfter(stopped3.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped3.snapshot) === JSON.stringify(ref3.snapshot()),
       'B3 overflow flag forces rollback to exact CPU state', `jumped=${stopped3.snapshot.jumped}`);
+    w3.terminate();
 
     setStatus('B4: DP capacity rollback (dpBits=1, 130 rounds, maxDps 65536)...');
     const w4 = spawnWorker();
@@ -671,15 +695,16 @@ $('run').addEventListener('click', async () => {
     w4.send({ type: 'start' });
     const p4 = await w4.waitFor(m => m.type === 'progress', { desc: 'progress w4', timeoutMs: 300000 });
     const stopped4 = await w4.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w4 after exactly 1 batch' });
-    const ref4 = referenceAfter(stopped4.snapshot.jumped, 1, 130);
+    const ref4 = await referenceAfter(stopped4.snapshot.jumped, 1, 130);
     check(JSON.stringify(stopped4.snapshot) === JSON.stringify(ref4.snapshot()),
       'B4 capacity overrun rolls back to exact CPU state', `jumped=${stopped4.snapshot.jumped}`);
-    const ref4Dps = new Kangaroo(makeKangConfig(1)).step(130)
+    const ref4Dps = (await stepYielding(new Kangaroo(makeKangConfig(1)), 130))
       .map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
     const got4Dps = p4.dps.map(dp => `${dp.index}|${dp.x}|${dp.dist}`).sort();
     check(got4Dps.length === ref4Dps.length && got4Dps.every((v, i) => v === ref4Dps[i]),
       'B4 CPU fallback emits the full DP set (no partial GPU results)',
       `worker=${got4Dps.length} cpu=${ref4Dps.length}`);
+    w4.terminate();
 
     setStatus('B5: snapshot restore into a fresh Worker...');
     const w5 = spawnWorker();
@@ -694,9 +719,10 @@ $('run').addEventListener('click', async () => {
     w5.send({ type: 'start' });
     await w5.waitFor(m => m.type === 'progress', { desc: 'progress w5' });
     const stopped5 = await w5.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w5 after exactly 1 batch' });
-    const cont5 = referenceAfter(stopped5.snapshot.jumped, 8, 32);
+    const cont5 = await referenceAfter(stopped5.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped5.snapshot) === JSON.stringify(cont5.snapshot()),
       'B5 restored worker continues byte-identical to CPU', `jumped=${stopped5.snapshot.jumped}`);
+    w5.terminate();
 
     setStatus('B6: stop behavior (production dpBits=26 config)...');
     const w6 = spawnWorker();
