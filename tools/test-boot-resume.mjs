@@ -218,6 +218,10 @@ let stopping = false;
 let dbReady = false;
 let configCompatible = false;
 let sessionInvalid = false;
+let dpPipelineBlocked = false;
+let resolverReady = true;
+let resolverBlocked = false;
+let resolverInstance = {};
 
 const API = '';
 const SESSION_KEY = 'active-session';
