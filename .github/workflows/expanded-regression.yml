@@ -7,10 +7,6 @@ on:
       - 'worker/**'
       - 'tools/**'
       - '.github/workflows/expanded-regression.yml'
-  push:
-    branches:
-      - ci/expanded-regression-suite
-
 permissions:
   contents: read
 
@@ -119,6 +115,9 @@ jobs:
           echo "::error::No supported Chrome/Chromium binary is installed on this runner."
           exit 1
       - name: Run real-browser persistence and lifecycle tests
+        env:
+          P140_TARGET_DP: '100000'
+          P140_SCALE_TIMEOUT_MS: '900000'
         shell: bash
         run: |
           cd "$SOURCE_DIR"
