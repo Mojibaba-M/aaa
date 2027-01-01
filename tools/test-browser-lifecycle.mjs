@@ -352,7 +352,7 @@ async function readTestRecord(cdp, sid) {
             all.onerror = () => reject(all.error);
             all.onsuccess = () => {
               const rows = all.result
-                .filter(row => row && row._p140QueueRecord === true && row.sessionKey === '\${TEST_KEY}')
+                .filter(row => row && row._p140QueueRecord === true && row.sessionKey === '${TEST_KEY}')
                 .sort((a, b) => a.chunkId - b.chunkId);
               const pending = rows.flatMap(row => Array.isArray(row.dps) ? row.dps : []);
               resolve(record ? {
