@@ -31,5 +31,9 @@ jobs:
       - name: Audit worker dependency tree
         shell: bash
         run: |
-          npm audit --prefix "$SOURCE_DIR/worker" --json > "$RUNNER_TEMP/npm-audit.json" || true
+          set +e
+          npm audit --prefix "$SOURCE_DIR/worker" --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_exit=$?
+          set -e
           node -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const vulnerabilities=Object.entries(r.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==="string"?x:x.title)})); console.log(JSON.stringify({summary:r.metadata?.vulnerabilities||null,vulnerabilities},null,2));' "$RUNNER_TEMP/npm-audit.json"
+          if [ "$audit_exit" -ne 0 ]; then echo "::error::Dependency audit reported vulnerabilities."; exit "$audit_exit"; fi
