@@ -37,4 +37,4 @@ console.log('PASS: background visibility never stops the Worker');
 console.log('PASS: hidden page applies Low profile and requests checkpoint');
 console.log('PASS: visible page restores saved profile through Worker messaging');
 console.log('PASS: Worker uses adaptive jump batches and bounded idle pacing');
-console.log('PASS: Service Worker v6 caches resource-policy.js and updated cpu-worker.js');
+console.log('PASS: Service Worker v7 caches resource-policy.js and updated cpu-worker.js');
