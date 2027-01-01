@@ -99,7 +99,7 @@ const sandbox = {
   },
   dbQueueConsumeAndPutSession: async (key, _dps, record) => {
     store.set(key, structuredClone(record));
-    return sandboxState.pending.length;
+    return sandbox.module.exports.getState().pending.length;
   }
 };
 
@@ -122,7 +122,6 @@ let resolverInstance = {};
 let dpPipelineChain = Promise.resolve();
 let resolverProcessingChain = Promise.resolve();
 async function processLocalDPs() { return { saved: true }; }
-const sandboxState = { get pending() { return pending; } };
 
 const sessionStorageKey = 'active-session';
 function isLinkedSession(s = session) { return !!s && Number.isSafeInteger(s.herdId) && s.herdId >= 0 && typeof s.token === 'string' && s.token.length > 0; }
