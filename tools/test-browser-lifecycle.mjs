@@ -341,24 +341,32 @@ async function readTestRecord(cdp, sid) {
         request.onsuccess = () => {
           const db = request.result;
           const tx = db.transaction('state', 'readonly');
-          const get = tx.objectStore('state').get('${TEST_KEY}');
+          const store = tx.objectStore('state');
+          const get = store.get('${TEST_KEY}');
 
           get.onerror = () => reject(get.error);
 
           get.onsuccess = () => {
             const record = get.result;
-
-            resolve(record ? {
-              exists: true,
-              pending: record.pending,
-              snapshot: record.snapshot,
-              dpCount: record.dpCount,
-              herdId: record.herdId
-            } : {
-              exists: false
-            });
-
-            db.close();
+            const all = store.getAll();
+            all.onerror = () => reject(all.error);
+            all.onsuccess = () => {
+              const rows = all.result
+                .filter(row => row && row._p140QueueRecord === true && row.sessionKey === '\${TEST_KEY}')
+                .sort((a, b) => a.chunkId - b.chunkId);
+              const pending = rows.flatMap(row => Array.isArray(row.dps) ? row.dps : []);
+              resolve(record ? {
+                exists: true,
+                pending,
+                queueCount: record.queueCount,
+                snapshot: record.snapshot,
+                dpCount: record.dpCount,
+                herdId: record.herdId
+              } : {
+                exists: false
+              });
+              db.close();
+            };
           };
         };
       })
@@ -734,7 +742,7 @@ try {
       window.runOfflineRecoveryTest({ realDPs: true })
         .then(x => ({
           jumps: x.totalJumps,
-          pending: x.pending.length,
+          pending: x.pendingCount,
           snapshot: x.snapshot?.jumped,
           realSessionKeyTouched: false
         }))
