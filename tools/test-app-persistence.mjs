@@ -259,7 +259,7 @@ async function main() {
   saved = metadata.get('active-session');
   assert.equal(saved.queueCount, 2);
   assert.deepEqual(api.readQueue(), [dp, newerDp]);
-  assert.equal(saved.totalJumps, 80);
+  assert.equal(saved.totalJumps, 100, 'Page exit must retain the last snapshot checkpoint');
   assert.equal(saved.snapshot.jumped, '100');
   assert.equal(api.validateSession(saved, 2), true);
   console.log('PASS: Page exit preserves durable DPs and the last consistent checkpoint');
@@ -324,7 +324,7 @@ async function main() {
   assert.equal(saved.queueCount, 3);
   assert.deepEqual(api.readQueue(), [dpA, dpB, dpC]);
   assert.deepEqual(saved.inflightBatch, progressBatch);
-  assert.equal(saved.totalJumps, 0);
+  assert.equal(saved.totalJumps, 100, 'Worker progress must not advance the checkpoint');
   assert.equal(saved.snapshot.jumped, '100');
   console.log('PASS: All DPs append in order across consecutive progress messages');
   console.log('PASS: Progress persistence retains the exact in-flight retry batch');
