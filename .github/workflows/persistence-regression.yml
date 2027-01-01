@@ -23,3 +23,70 @@ jobs:
         run: node --check tools/test-app-persistence.mjs
       - name: Run durable queue persistence regression
         run: node tools/test-app-persistence.mjs
+
+  expanded-node-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout base branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch pull request head by branch name
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git fetch origin "refs/heads/${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
+          git checkout "refs/remotes/origin/${HEAD_REF}"
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Install worker dependencies
+        run: npm ci --prefix worker
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -e
+          find web worker/src worker tools -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | while IFS= read -r -d '' file; do
+            node --check "$file"
+          done
+      - name: Run safe and engine regression tests
+        shell: bash
+        run: |
+          set +e
+          tests=(
+            tools/test-gpu-contract.mjs
+            tools/test-gpu-overflow-contract.mjs
+            tools/test-migration-parity.mjs
+            tools/test-session.mjs
+            tools/test-snapshot.mjs
+            tools/test-recovery.mjs
+            tools/test-app-persistence.mjs
+            tools/test-boot-resume.mjs
+            tools/test-sync.mjs
+            tools/test-claim.mjs
+            tools/test-worker-inputs.mjs
+            tools/test-local-resolver.mjs
+            tools/test-local-resolver-integration.mjs
+            tools/test-real-worker-app-integration.mjs
+            tools/test-cpu-worker-dp-transfer.mjs
+            tools/test-engine-worker-dp.mjs
+            tools/test-resource-policy.mjs
+          )
+          failed=0
+          for test in "${tests[@]}"; do
+            echo "::group::${test}"
+            node "$test"
+            code=$?
+            echo "::endgroup::"
+            if [ "$code" -ne 0 ]; then
+              echo "::error file=$test::Test failed with exit code $code"
+              failed=$((failed + 1))
+            fi
+          done
+          echo "Failed tests: $failed"
+          test "$failed" -eq 0
