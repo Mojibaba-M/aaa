@@ -237,7 +237,7 @@ try {
   if (!appSource.includes(dpLine)) throw new Error('Expected isolated test DP fixture was not found.');
   appSource = appSource.replace(dpLine, `x: '${validDP.x}',`);
 
-  const syncHook = `\n// E2E-ONLY hook injected by the disposable test server.\nwindow.prepareOfflineTestSync = async function () {\n  const saved = await dbGet(TEST_SESSION_KEY);\n  if (!saved) throw new Error('Isolated test session is missing.');\n  validateSession(saved, cfg.herdSize);\n  if (saved.herdId !== ${TEST_HERD_ID} || saved.token !== '${TEST_TOKEN}') throw new Error('Unexpected synthetic test credentials.');\n  sessionStorageKey = TEST_SESSION_KEY;\n  session = structuredClone(saved);\n  herdId = saved.herdId; token = saved.token;\n  pending = saved.pending.map(dp => ({ ...dp }));\n  inflightBatch = saved.inflightBatch ? structuredClone(saved.inflightBatch) : null;\n  totalJumps = saved.totalJumps; dpCount = saved.dpCount; lastWorkerJumps = totalJumps;\n  await saveChain; updateSyncStatus();\n  return { herdId, pending: pending.length, jumps: totalJumps, inflight: !!inflightBatch };\n};\nwindow.readOfflineTestSyncState = async function () {\n  const saved = await dbGet(TEST_SESSION_KEY);\n  return saved ? { pending: saved.pending.length, dpCount: saved.dpCount, totalJumps: saved.totalJumps, inflightBatch: saved.inflightBatch ? structuredClone(saved.inflightBatch) : null, snapshot: saved.snapshot?.jumped } : null;\n};\n`;
+  const syncHook = `\n// E2E-ONLY hook injected by the disposable test server.\nwindow.prepareOfflineTestSync = async function () {\n  const saved = await dbGet(TEST_SESSION_KEY);\n  if (!saved) throw new Error('Isolated test session is missing.');\n  validateSession(saved, cfg.herdSize);\n  if (saved.herdId !== ${TEST_HERD_ID} || saved.token !== '${TEST_TOKEN}') throw new Error('Unexpected synthetic test credentials.');\n  sessionStorageKey = TEST_SESSION_KEY;\n  session = structuredClone(saved);\n  herdId = saved.herdId; token = saved.token;\n  const durable = await dbQueueReadAll(TEST_SESSION_KEY); if (saved.queueCount !== durable.length) throw new Error('Durable queue metadata mismatch.'); pending = durable.map(dp => ({ ...dp }));\n  inflightBatch = saved.inflightBatch ? structuredClone(saved.inflightBatch) : null;\n  totalJumps = saved.totalJumps; dpCount = saved.dpCount; lastWorkerJumps = totalJumps;\n  await saveChain; updateSyncStatus();\n  return { herdId, pending: pending.length, jumps: totalJumps, inflight: !!inflightBatch };\n};\nwindow.readOfflineTestSyncState = async function () {\n  const saved = await dbGet(TEST_SESSION_KEY);\n  const durable = await dbQueueReadAll(TEST_SESSION_KEY); return saved ? { pending: durable.length, dpCount: saved.dpCount, totalJumps: saved.totalJumps, inflightBatch: saved.inflightBatch ? structuredClone(saved.inflightBatch) : null, snapshot: saved.snapshot?.jumped } : null;\n};\n`;
   const bootMarker = '\nboot();';
   if (!appSource.includes(bootMarker)) throw new Error('App boot marker changed; refusing test injection.');
   appSource = appSource.replace(bootMarker, `${syncHook}\nboot();`);
@@ -272,7 +272,7 @@ try {
   console.log('PASS: Actual app booted; configuration came from the locally hosted actual Worker.');
 
   console.log('3. Running actual Kangaroo Worker and persisting a mathematically valid DP + Snapshot...');
-  const initial = await cdp.eval(sid, `window.runOfflineIntegrationTest().then(x => ({ herdId:x.herdId, jumps:x.totalJumps, dpCount:x.dpCount, pending:x.pending.length, snapshot:x.snapshot?.jumped }))`);
+  const initial = await cdp.eval(sid, `window.runOfflineIntegrationTest().then(x => ({ herdId:x.herdId, jumps:x.totalJumps, dpCount:x.dpCount, pending:x.pendingCount, snapshot:x.snapshot?.jumped }))`);
   assert.equal(initial.herdId, TEST_HERD_ID); assert.equal(initial.pending, 1); assert.ok(initial.snapshot);
   const persisted = await cdp.eval(sid, `window.readOfflineTestSyncState()`);
   assert.equal(persisted.pending, 1); assert.ok(persisted.snapshot);
@@ -293,7 +293,9 @@ try {
   console.log('PASS: Browser restarted offline; Service Worker and cached verified config are active.');
 
   console.log('5. Restoring the saved Kangaroo snapshot and continuing offline...');
-  const recovery = await cdp.eval(sid, `window.runOfflineRecoveryTest().then(x => ({ restored:true, pending:x.pending.length, originalJumps:x.snapshot?.jumped, finalJumps:x.totalJumps }))`);
+  const recoveryResult = await cdp.eval(sid, `window.runOfflineRecoveryTest().then(x => ({ restored:true, pending:x.pendingCount, originalJumps:x.snapshot?.jumped, finalJumps:x.totalJumps })).catch(e => ({ __error:e.message, __stack:e.stack, appLog:document.querySelector('#log')?.textContent || '' }))`);
+  if (recoveryResult.__error) throw new Error('Offline recovery diagnostic: ' + JSON.stringify(recoveryResult));
+  const recovery = recoveryResult;
   assert.equal(recovery.pending, 1);
   console.log('PASS: Actual Worker restored and continued the saved snapshot offline.', recovery);
 

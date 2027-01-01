@@ -11,16 +11,17 @@ const flushSource = source.slice(start, end).trim();
 const logs = [];
 const saved = [];
 const requests = [];
-const dpA = { x: '1'.repeat(64), tame: true, index: 0, dist: '10' };
-const dpB = { x: '2'.repeat(64), tame: false, index: 1, dist: '20' };
+const dpA = { x: '1'.repeat(64), yParity: 0, herdId: 7, tame: true, index: 0, dist: '10' };
+const dpB = { x: '2'.repeat(64), yParity: 1, herdId: 7, tame: false, index: 1, dist: '20' };
 let responseQueue = [];
 let fetchCount = 0;
 
 const sandbox = {
-  Promise, Number, String, JSON, Date, Math,
+  Promise, Number, String, JSON, Date, Math, Response,
   crypto: { randomUUID: () => '12345678-1234-4234-8234-123456789abc' },
   navigator: { onLine: true },
   API: 'https://api.example.invalid',
+  saved,
   dbReady: true,
   db: {},
   herdId: 7,
@@ -52,6 +53,17 @@ vm.createContext(sandbox);
 vm.runInContext(`function isLinkedSession() { return Number.isSafeInteger(herdId) && herdId >= 0 && typeof token === 'string' && token.length > 0; }
 function isLocalSession() { return session?.mode === 'local'; }
 function validAddr(value) { return typeof value === 'string' && value.length > 20; }
+let dpPipelineBlocked = false;
+let resolverReady = true;
+let resolverBlocked = false;
+let resolverInstance = {};
+let dpPipelineChain = Promise.resolve();
+let resolverProcessingChain = Promise.resolve();
+let saveChain = Promise.resolve();
+const sessionStorageKey = 'active-session';
+async function processLocalDPs() { return { saved: true }; }
+function makeSessionRecord() { return { ...session, inflightBatch: inflightBatch ? { ...inflightBatch, dps: inflightBatch.dps.map(dp => ({ ...dp })) } : null }; }
+async function dbQueueConsumeAndPutSession(_key, _dps, record) { saved.push({ ...record }); return pending.length; }
 async function allocateHerd() { throw new Error('Unexpected Herd allocation in linked-session test'); }
 ${flushSource}
 this.runFlush = flush;

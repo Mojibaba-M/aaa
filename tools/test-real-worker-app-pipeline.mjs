@@ -108,7 +108,7 @@ function extract(startMarker, endMarker) {
   const end = app.indexOf(endMarker, start);
 
   if (start < 0 || end < 0) {
-    throw new Error('Cannot extract app.js function: ' + startMarker);
+    throw new Error('Cannot extract app.js function: start=' + startMarker + ' (' + start + '), end=' + endMarker + ' (' + end + '), appLength=' + app.length);
   }
 
   return app.slice(start, end).trim();
@@ -119,14 +119,19 @@ const onWorkerSource = extract(
   'function stopWorker()'
 );
 
+const makeSessionRecordSource = extract(
+  'function makeSessionRecord()',
+  'function persist() {'
+);
+
 const persistSource = extract(
-  'function persist()',
-  'function persistPendingQueue()'
+  'function persist() {',
+  'function persistPendingQueue(dps) {'
 );
 
 const queueSource = extract(
-  'function persistPendingQueue()',
-  'async function apiGet(path)'
+  'function persistPendingQueue(dps) {',
+  'async function apiGet(path) {'
 );
 
 // --------------------------------------------------
@@ -134,6 +139,7 @@ const queueSource = extract(
 // --------------------------------------------------
 
 const store = new Map();
+const queueStore = new Map();
 const elements = new Map();
 
 for (const id of [
@@ -190,6 +196,16 @@ const sandbox = {
 
   dbPut: async (key, value) => {
     store.set(key, structuredClone(value));
+  },
+  dbPutSessionMetadata: async (key, value) => {
+    store.set(key, structuredClone(value));
+  },
+  dbQueueAppend: async (key, dps, record) => {
+    const next = [...(queueStore.get(key) || []), ...dps.map(dp => ({ ...dp }))];
+    queueStore.set(key, next);
+    const nextQueueChunkId = (Number.isSafeInteger(record.nextQueueChunkId) ? record.nextQueueChunkId : 0) + 1;
+    store.set(key, { ...structuredClone(record), queueCount: next.length, nextQueueChunkId });
+    return { queueCount: next.length, nextQueueChunkId };
   },
 
   document: {
@@ -250,6 +266,7 @@ function processLocalDPs(dps) {
   return Promise.resolve();
 }
 
+${makeSessionRecordSource}
 ${persistSource}
 ${queueSource}
 ${onWorkerSource}
@@ -461,16 +478,18 @@ async function main() {
     console.log('5. Verifying persisted session...');
 
     const savedProgress = store.get('active-session');
+    const savedProgressQueue = queueStore.get('active-session') || [];
 
     assert.ok(savedProgress);
-    assert.equal(savedProgress.pending.length, progress.dps.length);
+    assert.equal(savedProgress.queueCount, savedProgressQueue.length);
+    assert.equal(savedProgressQueue.length, progress.dps.length);
     assert.equal(savedProgress.dpCount, progress.dps.length);
     
     console.log('DEBUG saved totalJumps:', savedProgress.totalJumps);
     console.log('DEBUG saved session totalJumps:', savedProgress.session?.totalJumps);
     console.log('DEBUG memory totalJumps:', state.totalJumps);
     console.log('DEBUG saved keys:', Object.keys(savedProgress));
-    console.log('DEBUG saved DP count:', savedProgress.pending.length);
+    console.log('DEBUG saved DP count:', savedProgressQueue.length);
     console.log('DEBUG saved dpCount:', savedProgress.dpCount);
     
     assert.equal(savedProgress.totalJumps, 0);
@@ -480,7 +499,7 @@ async function main() {
         'x', 'yParity', 'herdId', 'tame', 'index', 'dist'
       ]) {
         assert.equal(
-          savedProgress.pending[i][key],
+          savedProgressQueue[i][key],
           progress.dps[i][key],
           'Persisted DP mismatch at ' + i + ', field ' + key
         );
@@ -510,19 +529,21 @@ api.onWorker({ data: stopped });
 await api.waitForSaves();
 
 const finalSavedState = store.get('active-session');
+const finalSavedQueue = queueStore.get('active-session') || [];
 
 assert.ok(finalSavedState);
 assert.equal(finalSavedState.snapshot.jumped, stopped.snapshot.jumped);
 assert.equal(finalSavedState.totalJumps, api.getState().totalJumps);
 assert.equal(finalSavedState.dpCount, progress.dps.length);
-assert.equal(finalSavedState.pending.length, progress.dps.length);
+assert.equal(finalSavedState.queueCount, finalSavedQueue.length);
+assert.equal(finalSavedQueue.length, progress.dps.length);
 
 for (let i = 0; i < progress.dps.length; i++) {
   for (const key of [
     'x', 'yParity', 'herdId', 'tame', 'index', 'dist'
   ]) {
     assert.equal(
-      finalSavedState.pending[i][key],
+      finalSavedQueue[i][key],
       progress.dps[i][key],
       'Final persisted DP mismatch: ' + key
     );
@@ -545,7 +566,7 @@ console.log('PASS: Final jump counter persisted');
     );
 
     assert.equal(
-      finalSavedState.pending.length,
+      finalSavedQueue.length,
       progress.dps.length
     );
 
@@ -562,13 +583,14 @@ console.log('PASS: Final jump counter persisted');
 
     console.log('7. Checking storage isolation...');
 
-    const originalX = finalSavedState.pending[0].x;
+    const originalX = finalSavedQueue[0].x;
     const detached = structuredClone(finalSavedState);
+    const detachedQueue = structuredClone(finalSavedQueue);
 
-    detached.pending[0].x = 'b'.repeat(64);
+    detachedQueue[0].x = 'b'.repeat(64);
 
     assert.equal(
-      store.get('active-session').pending[0].x,
+      queueStore.get('active-session')[0].x,
       originalX
     );
 

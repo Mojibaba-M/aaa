@@ -24,7 +24,7 @@ const bootSource = extract(
 );
 
 const startWorkerSource = extract(
-  'async function startWorker()',
+  'async function startWorker(workerConfig = cfg)',
   "$('start').onclick"
 );
 
@@ -88,6 +88,8 @@ const testSnapshot = {
 
 const testDP = {
   x: '0'.repeat(64),
+  yParity: 0,
+  herdId: 7001,
   tame: true,
   index: 0,
   dist: '10'
@@ -98,7 +100,8 @@ const testSession = {
   token: 'local-test-token',
   payout: '1BoatSLRHtKNngkdXEeobR76b53LETtpyT',
   fingerprint: 'test-fingerprint',
-  pending: [testDP],
+  queueCount: 1,
+  nextQueueChunkId: 1,
   inflightBatch: null,
   totalJumps: 120,
   dpCount: 1,
@@ -177,6 +180,8 @@ const sandbox = {
     saved.set(key, structuredClone(value));
   },
 
+  dbQueueReadAll: async () => [structuredClone(testDP)],
+
   apiGet: async () => {
     throw new Error('Simulated offline API');
   },
@@ -209,6 +214,10 @@ let stopping = false;
 let dbReady = false;
 let configCompatible = false;
 let sessionInvalid = false;
+let dpPipelineBlocked = false;
+let resolverReady = false;
+let resolverBlocked = true;
+let resolverInstance = null;
 
 const API = '';
 const SESSION_KEY = 'active-session';
@@ -224,6 +233,8 @@ ${validAddrSource}
 function isLinkedSession(s = session) { return !!s && Number.isSafeInteger(s.herdId) && s.herdId >= 0 && typeof s.token === 'string' && s.token.length > 0; }
 function isLocalSession(s = session) { return !!s && s.mode === 'local'; }
 ${validateSessionSource}
+async function initializeLocalResolver() { resolverReady = true; resolverBlocked = false; resolverInstance = {}; }
+async function replaySavedDPsIntoResolver() {}
 ${onWorkerSource}
 
 ${bootSource}
@@ -266,7 +277,6 @@ async function main() {
   await api.boot();
 
   let state = api.getState();
-
   assert.equal(state.dbReady, true);
   assert.equal(state.sessionInvalid, false);
   assert.equal(state.configCompatible, true);
@@ -275,6 +285,8 @@ async function main() {
   assert.equal(state.totalJumps, 120);
   assert.equal(state.dpCount, 1);
   assert.equal(state.pending.length, 1);
+  assert.equal(state.session.queueCount, 1);
+  assert.deepEqual(state.pending, [testDP]);
 
   assert.deepEqual(
     state.session.snapshot,
