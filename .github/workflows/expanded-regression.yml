@@ -7,6 +7,11 @@ on:
       - 'worker/**'
       - 'tools/**'
       - '.github/workflows/expanded-regression.yml'
+
+concurrency:
+  group: expanded-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
