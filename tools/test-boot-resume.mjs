@@ -100,7 +100,8 @@ const testSession = {
   token: 'local-test-token',
   payout: '1BoatSLRHtKNngkdXEeobR76b53LETtpyT',
   fingerprint: 'test-fingerprint',
-  pending: [testDP],
+  queueCount: 1,
+  nextQueueChunkId: 1,
   inflightBatch: null,
   totalJumps: 120,
   dpCount: 1,
@@ -179,6 +180,8 @@ const sandbox = {
     saved.set(key, structuredClone(value));
   },
 
+  dbQueueReadAll: async () => [structuredClone(testDP)],
+
   apiGet: async () => {
     throw new Error('Simulated offline API');
   },
@@ -211,6 +214,10 @@ let stopping = false;
 let dbReady = false;
 let configCompatible = false;
 let sessionInvalid = false;
+let dpPipelineBlocked = false;
+let resolverReady = false;
+let resolverBlocked = true;
+let resolverInstance = null;
 
 const API = '';
 const SESSION_KEY = 'active-session';
@@ -221,6 +228,8 @@ const validateConfig = async config => {
 };
 const CONFIG_KEY = 'verified-config';
 const STORE = 'state';
+async function initializeLocalResolver() { resolverReady = true; resolverBlocked = false; resolverInstance = {}; }
+async function replaySavedDPsIntoResolver() {}
 
 ${validAddrSource}
 function isLinkedSession(s = session) { return !!s && Number.isSafeInteger(s.herdId) && s.herdId >= 0 && typeof s.token === 'string' && s.token.length > 0; }
