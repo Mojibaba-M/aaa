@@ -225,7 +225,7 @@ Expected work is ~3·√W ≈ 2.2·10^21 jumps at this implementation's measured
 
 - a thousand browsers hunting for a year: roughly **1 in a million**
 - probability grows with the **square** of time spent, not linearly
-- browser WebGPU ≈ 5·10^7 jumps/s; native CUDA ≈ 10^10 — a factor of 100–1000
+- the current browser app uses CPU only; no GPU throughput is claimed or assumed. A native CUDA client may offer a higher ceiling, but it needs its own measured, verified implementation.
 
 If you want this to have a real chance, the lever is a native client speaking the same
 three JSON endpoints, not a faster browser. Spend only electricity you are happy to spend.
@@ -243,10 +243,25 @@ three JSON endpoints, not a faster browser. Spend only electricity you are happy
 MIT.
 
 
-### r9 validation follow-up
+### 2027-01-01 Windows Surface revalidation
 
-r9 fixes three test harness issues found during the Windows Surface run: the full D1
-persistence test's migration path, and missing test-only batch IDs in the collision
-and Worker-restart tests. Production validation was not relaxed. Rerun
-`tools/run-surface-validation.ps1` from the extracted project root. The three corrected
-tests are pending that rerun; this revision does not claim they pass until then.
+The user reran `tools/run-surface-validation.ps1` on the Surface with Node.js
+22.21.0 after the r9 test-harness corrections. All eight suites passed:
+local Worker/D1 integration, full D1 persistence, D1 restart, DP collision,
+DP validation, Worker collision/restart recovery, full offline-to-manual-sync
+E2E, and real Chromium browser lifecycle/recovery.
+
+The browser lifecycle test generated 130,554 test-session DP records through
+the actual CPU Worker, persisted and verified all six DP fields, then restored
+the session after an offline browser restart and continued computation.
+The full E2E verified offline continuation, zero automatic submissions after
+reconnection, manual Sync, and idempotent retry of the identical in-flight
+batch after a dropped response.
+
+The browser test server also logged a missing `web/favicon.ico` request.
+This was non-fatal and all tests passed. It is a cosmetic missing asset, not
+a computation or persistence failure.
+
+These are isolated local tests. No production API, remote D1, deployment,
+live DP submission, real puzzle key, claim, signing, or broadcast was used.
+GPU remains disabled in the application and is not part of this pass.
