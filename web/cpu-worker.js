@@ -22,6 +22,11 @@ let running = false;
 let initialized = false;
 let jumps = 0;
 
+// Benchmark-only deterministic batch controls; unused by the production app.
+let fixedTestRounds = null;
+let fixedTestBatchLimit = null;
+let fixedTestBatchesCompleted = 0;
+
 let startedAt = 0;
 let lastReportAt = 0;
 let lastReportJumps = 0;
@@ -146,6 +151,20 @@ async function initialize(m) {
     throw new Error('Invalid worker configuration');
   }
 
+  if (cfg.testFixedBatchRounds !== undefined && cfg.testFixedBatchRounds !== null) {
+    if (!Number.isInteger(cfg.testFixedBatchRounds) || cfg.testFixedBatchRounds <= 0) {
+      throw new Error('Invalid testFixedBatchRounds');
+    }
+    fixedTestRounds = cfg.testFixedBatchRounds;
+  }
+  if (cfg.testFixedBatchCount !== undefined && cfg.testFixedBatchCount !== null) {
+    if (!Number.isInteger(cfg.testFixedBatchCount) || cfg.testFixedBatchCount <= 0 || fixedTestRounds === null) {
+      throw new Error('Invalid testFixedBatchCount: requires positive testFixedBatchRounds');
+    }
+    fixedTestBatchLimit = cfg.testFixedBatchCount;
+    fixedTestBatchesCompleted = 0;
+  }
+
   const table = await getJumpTable(cfg);
 
   const kangarooConfig = {
@@ -192,6 +211,9 @@ function setResourceProfile(profileValue) {
   const profile = RESOURCE_PROFILES[profileName];
   currentResourceProfile = profileName;
   batchJumps = Math.max(profile.minBatchJumps, Math.min(profile.maxBatchJumps, batchJumps));
+  if (fixedTestRounds !== null) {
+    batchJumps = Math.max(profile.minBatchJumps, Math.min(profile.maxBatchJumps, fixedTestRounds));
+  }
 
   self.postMessage({
     type: 'resource-profile',
@@ -258,11 +280,14 @@ function loop() {
 
   try {
     const batchStartedAt = performance.now();
-    const dps = kang.step(batchJumps);
+    const rounds = fixedTestRounds !== null ? fixedTestRounds : batchJumps;
+    const dps = kang.step(rounds);
     const batchElapsedMs = Math.max(performance.now() - batchStartedAt, 0.05);
 
     jumps = Number(kang.jumped);
-    batchJumps = nextBatchSize(batchJumps, batchElapsedMs, currentResourceProfile);
+    if (fixedTestRounds === null) {
+      batchJumps = nextBatchSize(batchJumps, batchElapsedMs, currentResourceProfile);
+    }
 
     if (!Number.isSafeInteger(jumps) || jumps < 0) {
       throw new Error('Invalid Kangaroo jump counter');
@@ -291,8 +316,18 @@ function loop() {
       tame: !!dp.tame,
       index: dp.index,
       dist: dp.dist.toString()
-      })) 
+      })),
+      cpuTiming: fixedTestRounds !== null ? { stepMs: batchElapsedMs } : null
     });
+
+    if (fixedTestBatchLimit !== null) {
+      fixedTestBatchesCompleted++;
+      if (fixedTestBatchesCompleted >= fixedTestBatchLimit) {
+        running = false;
+        self.postMessage({ type: 'stopped', snapshot: kang.snapshot() });
+        return;
+      }
+    }
 
     if (running) {
       setTimeout(loop, RESOURCE_PROFILES[currentResourceProfile].idleDelayMs);
