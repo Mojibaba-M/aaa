@@ -1,6 +1,6 @@
 # puzzle140.com
 
-> **CI verification update (2027-01-01, PR #4):** the Windows GitHub Actions runner passed the complete Windows validation script on Node 22.24.0, including local D1/Worker, Chromium IndexedDB, offline recovery, and manual-only idempotent synchronization. The expanded Node regression job also passed. The separate Linux browser stress suite is still running at the time of this update. The application remains CPU-only; no production API, remote D1, deployment, live submission, claim, signing, or broadcast was used. GPU hardware validation remains a separate gate. See REVIEW-RESULTS.md.
+> **CI verification update (2027-01-01, PR #4):** the Windows GitHub Actions runner passed the complete Windows validation script on Node 22.24.0, including local D1/Worker, Chromium IndexedDB, offline recovery, and manual-only idempotent synchronization. The expanded Node regression job also passed. The expanded Linux browser suite also passed, including real-browser resolver recovery, 100,000-record stress, and the 100K collision-scale test. The application remains CPU-only; no production API, remote D1, deployment, live submission, claim, signing, or broadcast was used. GPU hardware validation remains a separate gate. See REVIEW-RESULTS.md.
 
 A distributed Pollard's Kangaroo pool hunting the private key to **Bitcoin Puzzle 140**
 (14.000016 BTC). Static page plus a serverless backend. Runs on Cloudflare's free tier.
