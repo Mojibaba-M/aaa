@@ -521,6 +521,8 @@ function gpuLostSignal(session) {
 }
 
 async function runGpuBatch(session, rounds, preState) {
+  const batchTimingStart = performance.now();
+  const timing = { packAndWriteMs: 0, dispatchSubmitMs: 0, dispatchWaitMs: 0, readbackSubmitMs: 0, readbackQueueWaitMs: 0, mapAsyncMs: 0 };
   const { device, buffers, bindGroup, staging, stagingLayout } = session;
   const herdSize = kang.n;
 
@@ -545,6 +547,7 @@ async function runGpuBatch(session, rounds, preState) {
     0, 0
   ]);
   device.queue.writeBuffer(buffers.params, 0, paramsData);
+  timing.packAndWriteMs = performance.now() - batchTimingStart;
 
   // 4. Dispatch with a validation error scope.
   device.pushErrorScope('validation');
@@ -556,17 +559,21 @@ async function runGpuBatch(session, rounds, preState) {
     pass.setBindGroup(0, bindGroup);
     pass.dispatchWorkgroups(session.workgroups);
     pass.end();
+    const submitStartedAt = performance.now();
     device.queue.submit([encoder.finish()]);
+    timing.dispatchSubmitMs = performance.now() - submitStartedAt;
   } catch (e) {
     await device.popErrorScope().catch(() => null);
     throw new Error(`GPU dispatch failed: ${e.message}`);
   }
 
   try {
+    const dispatchWaitStartedAt = performance.now();
     await Promise.race([
       device.queue.onSubmittedWorkDone(),
       gpuLostSignal(session)
     ]);
+    timing.dispatchWaitMs = performance.now() - dispatchWaitStartedAt;
     const validationError = await Promise.race([
       device.popErrorScope(),
       gpuLostSignal(session)
@@ -586,17 +593,23 @@ async function runGpuBatch(session, rounds, preState) {
   readEncoder.copyBufferToBuffer(buffers.dpOut, 0, staging, pointsBytes + distBytes, dpOutBytes);
   readEncoder.copyBufferToBuffer(buffers.dpCount, 0, staging, dpCountOffset, 4);
   readEncoder.copyBufferToBuffer(buffers.status, 0, staging, statusOffset, 4);
+  const readbackSubmitStartedAt = performance.now();
   device.queue.submit([readEncoder.finish()]);
+  timing.readbackSubmitMs = performance.now() - readbackSubmitStartedAt;
 
   try {
+    const readbackWaitStartedAt = performance.now();
     await Promise.race([
       device.queue.onSubmittedWorkDone(),
       gpuLostSignal(session)
     ]);
+    timing.readbackQueueWaitMs = performance.now() - readbackWaitStartedAt;
+    const mapStartedAt = performance.now();
     await Promise.race([
       staging.mapAsync(GPUMapMode.READ),
       gpuLostSignal(session)
     ]);
+    timing.mapAsyncMs = performance.now() - mapStartedAt;
   } catch (e) {
     try { staging.unmap(); } catch { /* not mapped */ }
     throw new Error(String(e?.message || e));
@@ -692,6 +705,8 @@ async function runGpuBatch(session, rounds, preState) {
   }
   kang.jumped = preState.jumped + BigInt(rounds) * BigInt(herdSize);
 
+  timing.totalMs = performance.now() - batchTimingStart;
+  found.gpuTiming = timing;
   return found;
 }
 
@@ -954,6 +969,7 @@ async function loop() {
         jumps,
         rate: Math.round(rate),
         dps: mapDps(dps),
+        gpuTiming: backend === 'gpu' && dps.gpuTiming ? dps.gpuTiming : null,
         // Diagnostic telemetry: reports the backend that actually completed this batch.
         backend,
         gpu: {
