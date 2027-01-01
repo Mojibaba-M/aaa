@@ -317,7 +317,8 @@ function loop() {
       index: dp.index,
       dist: dp.dist.toString()
       })),
-      cpuTiming: fixedTestRounds !== null ? { stepMs: batchElapsedMs } : null
+      cpuTiming: fixedTestRounds !== null ? { stepMs: batchElapsedMs } : null,
+      batchMs: batchElapsedMs
     });
 
     if (fixedTestBatchLimit !== null) {
