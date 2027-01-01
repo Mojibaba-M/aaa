@@ -277,8 +277,6 @@ async function main() {
   await api.boot();
 
   let state = api.getState();
-  console.log('BOOT DIAGNOSTICS:', { logs, session: state.session, configCompatible: state.configCompatible, sessionInvalid: state.sessionInvalid });
-
   assert.equal(state.dbReady, true);
   assert.equal(state.sessionInvalid, false);
   assert.equal(state.configCompatible, true);
@@ -287,6 +285,8 @@ async function main() {
   assert.equal(state.totalJumps, 120);
   assert.equal(state.dpCount, 1);
   assert.equal(state.pending.length, 1);
+  assert.equal(state.session.queueCount, 1);
+  assert.deepEqual(state.pending, [testDP]);
 
   assert.deepEqual(
     state.session.snapshot,
