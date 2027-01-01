@@ -225,7 +225,7 @@ Expected work is ~3·√W ≈ 2.2·10^21 jumps at this implementation's measured
 
 - a thousand browsers hunting for a year: roughly **1 in a million**
 - probability grows with the **square** of time spent, not linearly
-- browser WebGPU ≈ 5·10^7 jumps/s; native CUDA ≈ 10^10 — a factor of 100–1000
+- the current browser app uses CPU only; no GPU throughput is claimed or assumed. A native CUDA client may offer a higher ceiling, but it needs its own measured, verified implementation.
 
 If you want this to have a real chance, the lever is a native client speaking the same
 three JSON endpoints, not a faster browser. Spend only electricity you are happy to spend.
