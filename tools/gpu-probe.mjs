@@ -10,6 +10,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
   const debugPort = 19373;
   const pagePort = 19374;
+  const expectedUrl = `http://localhost:${pagePort}/`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "p140-gpu-"));
   const server = createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -99,7 +100,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
           returnByValue: true
         });
         pageState = result.result?.value;
-        if (pageState?.readyState === "complete") break;
+        if (pageState?.url === expectedUrl && pageState.readyState === "complete") break;
       } catch (error) {
         if (!String(error).includes("Execution context was destroyed")) throw error;
       }
@@ -107,6 +108,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     }
 
     if (!pageState) throw new Error("Could not inspect the loaded page");
+    if (pageState.url !== expectedUrl || pageState.readyState !== "complete") {
+      throw new Error(`Chrome did not finish navigating to the probe page. Expected ${expectedUrl}; observed ${pageState.url} (${pageState.readyState}).`);
+    }
 
     const gpuResult = await send("Runtime.evaluate", {
       expression: "(async()=>{const x={url:location.href,readyState:document.readyState,secureContext:isSecureContext,gpuAvailable:!!navigator.gpu};if(!navigator.gpu)return x;try{const a=await navigator.gpu.requestAdapter();x.adapterFound=!!a;if(a){x.adapterInfo=a.info;x.features=[...a.features];const d=await a.requestDevice();x.deviceCreated=!!d}return x}catch(e){x.error=String(e);return x}})()",
