@@ -293,7 +293,9 @@ try {
   console.log('PASS: Browser restarted offline; Service Worker and cached verified config are active.');
 
   console.log('5. Restoring the saved Kangaroo snapshot and continuing offline...');
-  const recovery = await cdp.eval(sid, `window.runOfflineRecoveryTest().then(x => ({ restored:true, pending:x.pendingCount, originalJumps:x.snapshot?.jumped, finalJumps:x.totalJumps }))`);
+  const recoveryResult = await cdp.eval(sid, `window.runOfflineRecoveryTest().then(x => ({ restored:true, pending:x.pendingCount, originalJumps:x.snapshot?.jumped, finalJumps:x.totalJumps })).catch(e => ({ __error:e.message, __stack:e.stack, appLog:document.querySelector('#log')?.textContent || '' }))`);
+  if (recoveryResult.__error) throw new Error('Offline recovery diagnostic: ' + JSON.stringify(recoveryResult));
+  const recovery = recoveryResult;
   assert.equal(recovery.pending, 1);
   console.log('PASS: Actual Worker restored and continued the saved snapshot offline.', recovery);
 
