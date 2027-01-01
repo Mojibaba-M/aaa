@@ -1,0 +1,22 @@
+name: Persistence regression
+on:
+  pull_request:
+    paths:
+      - 'web/app.js'
+      - 'tools/test-app-persistence.mjs'
+      - '.github/workflows/persistence-regression.yml'
+  push:
+    branches:
+      - fix/app-persistence-test-queue-v2
+jobs:
+  app-persistence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check test syntax
+        run: node --check tools/test-app-persistence.mjs
+      - name: Run durable queue persistence regression
+        run: node tools/test-app-persistence.mjs
