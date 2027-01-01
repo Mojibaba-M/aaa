@@ -2,17 +2,9 @@ name: Dependency audit
 
 on:
   pull_request:
-    paths:
-      - 'worker/package.json'
-      - 'worker/package-lock.json'
-      - '.github/workflows/dependency-audit.yml'
   push:
     branches:
       - main
-    paths:
-      - 'worker/package.json'
-      - 'worker/package-lock.json'
-      - '.github/workflows/dependency-audit.yml'
 
 permissions:
   contents: read
