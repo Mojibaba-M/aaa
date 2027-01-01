@@ -1,25 +1,59 @@
-name: Persistence regression
+name: Safe regression suite
 on:
   pull_request:
     paths:
-      - 'web/app.js'
-      - 'tools/test-app-persistence.mjs'
+      - 'web/**'
+      - 'worker/**'
+      - 'tools/**'
       - '.github/workflows/persistence-regression.yml'
 jobs:
-  app-persistence:
+  safe-regression:
     runs-on: ubuntu-latest
     steps:
-      - name: Download source files through GitHub raw
+      - name: Download repository archive
         env:
           SOURCE_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          mkdir -p web tools
-          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/web/app.js" -o web/app.js
-          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/tools/test-app-persistence.mjs" -o tools/test-app-persistence.mjs
+          set -euo pipefail
+          curl --fail --location --silent --show-error "https://codeload.github.com/Mojibaba-M/aaa/zip/refs/heads/${SOURCE_REF}" -o source.zip
+          mkdir source
+          unzip -q source.zip -d source
+          ROOT="$(find source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$ROOT"
+          echo "PROJECT_ROOT=$PWD/$ROOT" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Check test syntax
-        run: node --check tools/test-app-persistence.mjs
-      - name: Run durable queue persistence regression
-        run: node tools/test-app-persistence.mjs
+          node-version: '22.24.0'
+      - name: Install locked Worker dependencies
+        run: npm ci --prefix "$PROJECT_ROOT/worker"
+      - name: Check JavaScript syntax
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          find web worker/src tools -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n 1 node --check
+      - name: Run dependency-free and Worker-safe regression tests
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          node tools/test-gpu-contract.mjs
+          node tools/test-gpu-overflow-contract.mjs
+          node tools/test-migration-parity.mjs
+          node tools/test-field.mjs
+          node tools/test-ec.mjs
+          node tools/test-session.mjs
+          node tools/test-snapshot.mjs
+          node tools/test-recovery.mjs
+          node tools/test-app-persistence.mjs
+          node tools/test-boot-resume.mjs
+          node tools/test-sync.mjs
+          node tools/test-claim.mjs
+          node tools/test-worker-inputs.mjs
+          node tools/test-resource-policy.mjs
+          node tools/test-background-lifecycle.mjs
+          node tools/test-flush.mjs
+          node tools/test-offline-local-session.mjs
+          node tools/test-real-worker-app-integration.mjs
+          node tools/test-real-worker-app-pipeline.mjs
+          node tools/test-local-resolver.mjs
+          node tools/test-local-resolver-integration.mjs
+          node tools/test-local-resolver-store.mjs
