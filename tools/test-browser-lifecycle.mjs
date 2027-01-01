@@ -581,7 +581,7 @@ try {
         .then(x => ({
           jumps: x.totalJumps,
           dpCount: x.dpCount,
-          pending: x.pending.length,
+          pending: x.pendingCount,
           snapshot: x.snapshot?.jumped,
           realSessionKeyTouched: false
         }))
