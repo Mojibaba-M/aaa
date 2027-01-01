@@ -121,17 +121,17 @@ const onWorkerSource = extract(
 
 const makeSessionRecordSource = extract(
   'function makeSessionRecord()',
-  'function persist()'
+  'function persist() {'
 );
 
 const persistSource = extract(
-  'function persist()',
-  'function persistPendingQueue(dps)'
+  'function persist() {',
+  'function persistPendingQueue(dps) {'
 );
 
 const queueSource = extract(
-  'function persistPendingQueue(dps)',
-  'async function apiGet(path)'
+  'function persistPendingQueue(dps) {',
+  'async function apiGet(path) {'
 );
 
 // --------------------------------------------------
