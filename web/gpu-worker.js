@@ -74,6 +74,10 @@ const DP_WORDS = 16;                // u32 words per packed DP record
 const DP_OVERFLOW_FLAG = 0x80000000;  // dpCount bit 31 (sticky overflow flag)
 const INVALID_JUMP_FLAG = 1;          // workerStatus bit 0 (invalid jump flag)
 const SHADER_PATH = './engine/kangaroo.gpu-worker-v1.wgsl';
+// Keep each individual GPU dispatch within the 32-round size already validated
+// on the target Intel adapter. Larger logical batches are chained as ordered
+// queue submissions while state and DP counters remain GPU-resident.
+const MAX_GPU_DISPATCH_ROUNDS = 32;
 
 // DP output capacity: sized from the config so that with the production
 // dpBits a capacity failure is impossible, while degenerate test configs
@@ -536,32 +540,46 @@ async function runGpuBatch(session, rounds, preState) {
   device.queue.writeBuffer(buffers.dpCount, 0, new Uint32Array([0]));
   device.queue.writeBuffer(buffers.status, 0, new Uint32Array([0]));
 
-  // 3. One dispatch covers the whole herd; params.rounds drives the round loop.
-  const paramsData = new Uint32Array([
-    kang.cfg.dpBits,
-    rounds,
-    herdSize,
-    session.maxDps,
-    0,          // baseIndex
-    herdSize,   // endIndex
-    0, 0
-  ]);
-  device.queue.writeBuffer(buffers.params, 0, paramsData);
   timing.packAndWriteMs = performance.now() - batchTimingStart;
 
-  // 4. Dispatch with a validation error scope.
+  // 3. Chain bounded dispatches for one logical batch. Each individual shader
+  //    invocation stays at or below the 32-round size validated on the target
+  //    adapter. Queue ordering preserves state between dispatches; points,
+  //    distances and DP counters remain on-device until the single readback.
+  //    This avoids one long-running shader dispatch for 64/128-round batches.
   device.pushErrorScope('validation');
-  let encoder;
   try {
-    encoder = device.createCommandEncoder({ label: 'gpu-worker batch' });
-    const pass = encoder.beginComputePass();
-    pass.setPipeline(session.pipeline);
-    pass.setBindGroup(0, bindGroup);
-    pass.dispatchWorkgroups(session.workgroups);
-    pass.end();
-    const submitStartedAt = performance.now();
-    device.queue.submit([encoder.finish()]);
-    timing.dispatchSubmitMs = performance.now() - submitStartedAt;
+    let completedRounds = 0;
+    while (completedRounds < rounds) {
+      const chunkRounds = Math.min(
+        MAX_GPU_DISPATCH_ROUNDS,
+        rounds - completedRounds
+      );
+      const paramsData = new Uint32Array([
+        kang.cfg.dpBits,
+        chunkRounds,
+        herdSize,
+        session.maxDps,
+        0,          // baseIndex
+        herdSize,   // endIndex
+        0, 0
+      ]);
+      device.queue.writeBuffer(buffers.params, 0, paramsData);
+
+      const encoder = device.createCommandEncoder({
+        label: `gpu-worker batch ${completedRounds / MAX_GPU_DISPATCH_ROUNDS + 1}`
+      });
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(session.pipeline);
+      pass.setBindGroup(0, bindGroup);
+      pass.dispatchWorkgroups(session.workgroups);
+      pass.end();
+
+      const submitStartedAt = performance.now();
+      device.queue.submit([encoder.finish()]);
+      timing.dispatchSubmitMs += performance.now() - submitStartedAt;
+      completedRounds += chunkRounds;
+    }
   } catch (e) {
     await device.popErrorScope().catch(() => null);
     throw new Error(`GPU dispatch failed: ${e.message}`);
