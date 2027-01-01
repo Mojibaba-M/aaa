@@ -26,7 +26,19 @@ function findChrome() {
 function freePort() { return new Promise((ok, fail) => { const s=createServer(); s.once('error',fail); s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>ok(p));}); }); }
 async function waitFor(fn,label,timeout=30000) { const end=Date.now()+timeout; let last; while(Date.now()<end){try{const v=await fn();if(v)return v;}catch(e){last=e;} await delay(100);} throw new Error(`Timeout: ${label}${last?': '+last.message:''}`); }
 async function startChrome(chrome,port) { const child=spawn(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--disable-component-update','--no-first-run','--no-default-browser-check','--remote-allow-origins=*',`--user-data-dir=${PROFILE}`,`--remote-debugging-port=${port}`,'about:blank'],{stdio:'ignore'}); child.on('error',()=>{}); await waitFor(async()=>{const r=await fetch(`http://127.0.0.1:${port}/json/version`).catch(()=>null);return r&&r.ok? r.json():null;},'Chrome DevTools'); return child; }
-async function stopChrome(child) { if(!child||child.exitCode!==null)return; child.kill('SIGTERM'); await Promise.race([new Promise(r=>child.once('exit',r)),delay(2500)]); if(child.exitCode===null)child.kill('SIGKILL'); }
+async function stopChrome(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  child.kill('SIGTERM');
+  const graceful = await Promise.race([
+    exited.then(() => true),
+    delay(2500).then(() => false)
+  ]);
+  if (!graceful) {
+    child.kill('SIGKILL');
+    await Promise.race([exited, delay(5000)]);
+  }
+}
 class CDP {
   constructor(ws){this.ws=ws;this.seq=0;this.pending=new Map();ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(!m.id||!this.pending.has(m.id))return;const p=this.pending.get(m.id);this.pending.delete(m.id);m.error?p.reject(new Error(m.error.message)):p.resolve(m.result);});}
   send(method,params={},sessionId){const id=++this.seq;const m={id,method,params};if(sessionId)m.sessionId=sessionId;this.ws.send(JSON.stringify(m));return new Promise((resolve,reject)=>this.pending.set(id,{resolve,reject}));}
@@ -61,4 +73,4 @@ try{
  if(RUN_MILLION){console.log('3. Million-record stage enabled. This can consume substantial RAM...');const r=await b.cdp.eval(b.sid,'stress.runTo(1000000)');console.log('RESULT',r);assert.equal(r.recordCount,1000000);}
  console.log('4. Restarting Chromium with the same isolated profile...');await stopChrome(child);child=null;b=await launch();const restored=await b.cdp.eval(b.sid,'stress.verify()');console.log('AFTER RESTART',restored);const expected=RUN_MILLION?1000000:100000;assert.equal(restored.records,expected);assert.equal(restored.restored,expected);
  console.log('========== STRESS TEST PASSED ==========',{isolatedProfile:true,isolatedDatabase:DB_NAME,records:expected,browserRestart:true,productionDBTouched:false,liveAPIUsed:false,millionStageEnabled:RUN_MILLION});
-} finally {await stopChrome(child);server.close();rmSync(PROFILE,{recursive:true,force:true});}
+} finally {await stopChrome(child);server.close();rmSync(PROFILE,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
