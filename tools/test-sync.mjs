@@ -17,7 +17,7 @@ let responseQueue = [];
 let fetchCount = 0;
 
 const sandbox = {
-  Promise, Number, String, JSON, Date, Math,
+  Promise, Number, String, JSON, Date, Math, Response,
   crypto: { randomUUID: () => '12345678-1234-4234-8234-123456789abc' },
   navigator: { onLine: true },
   API: 'https://api.example.invalid',
@@ -52,6 +52,17 @@ vm.createContext(sandbox);
 vm.runInContext(`function isLinkedSession() { return Number.isSafeInteger(herdId) && herdId >= 0 && typeof token === 'string' && token.length > 0; }
 function isLocalSession() { return session?.mode === 'local'; }
 function validAddr(value) { return typeof value === 'string' && value.length > 20; }
+let dpPipelineBlocked = false;
+let resolverReady = true;
+let resolverBlocked = false;
+let resolverInstance = {};
+let dpPipelineChain = Promise.resolve();
+let resolverProcessingChain = Promise.resolve();
+let saveChain = Promise.resolve();
+const sessionStorageKey = 'active-session';
+async function processLocalDPs() { return { saved: true }; }
+function makeSessionRecord() { return { ...session, inflightBatch: inflightBatch ? structuredClone(inflightBatch) : null }; }
+async function dbQueueConsumeAndPutSession() { return pending.length; }
 async function allocateHerd() { throw new Error('Unexpected Herd allocation in linked-session test'); }
 ${flushSource}
 this.runFlush = flush;
