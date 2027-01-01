@@ -24,7 +24,7 @@ const bootSource = extract(
 );
 
 const startWorkerSource = extract(
-  'async function startWorker()',
+  'async function startWorker(workerConfig = cfg)',
   "$('start').onclick"
 );
 
