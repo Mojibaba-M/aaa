@@ -116,13 +116,26 @@
    separate explicit approvals.
 
 
-## r9 follow-up from Surface validation
+## 2027-01-01 Surface revalidation update
 
-- Fixed full D1 persistence test migration path to `worker/migrations/` using a
-  path relative to the test file.
-- Fixed collision and Worker-restart test payloads to include required deterministic
-  `batchId` values. The production endpoint continues to reject missing/invalid IDs.
-- Awaiting rerun of these three tests on Windows Surface. Do not mark the r8 failures
-  as passed until the r9 runner reports them passing.
-- Remaining hardware gate: compile and execute WGSL on Intel Iris Xe, establish exact
-  CPU/GPU known-answer and DP-record parity, and test overflow/capacity status handling.
+The user reran the complete Windows Surface validation after the r9 test
+harness corrections, using Node.js 22.21.0. All eight suites passed:
+isolated Worker/D1 integration, full D1 persistence, D1 restart, synthetic
+collision recovery, DP validation/idempotency, Worker restart recovery,
+offline-to-manual-sync browser E2E, and Chromium lifecycle/recovery.
+
+The browser lifecycle test produced 130,554 test-session DP records using
+the actual app-owned CPU Worker, verified all six DP fields in IndexedDB,
+restarted offline, restored the saved snapshot, and continued computation.
+Reconnection generated zero automatic DP submissions. The separate E2E
+verified actual manual Sync and exact idempotent retry after a dropped response.
+
+The only warning was a non-fatal missing `web/favicon.ico` request. It did
+not affect any test result.
+
+**Completed on Surface:** the previously pending r9 D1 migration-path and
+test-only batch-ID checks, plus all eight gates in the Surface runner.
+
+**Still open:** real WebGPU/WGSL compilation and validation on Iris Xe;
+production schema reconciliation and any deployment; live DP submission;
+and any claim, signing, or broadcast. These remain separate approval gates.
