@@ -89,6 +89,17 @@ const sandbox = {
       throw new Error('Simulated local storage failure');
     }
     store.set(key, structuredClone(value));
+  },
+  dbPutSessionMetadata: async (key, value) => {
+    if (failNextSave) {
+      failNextSave = false;
+      throw new Error('Simulated local storage failure');
+    }
+    store.set(key, structuredClone(value));
+  },
+  dbQueueConsumeAndPutSession: async (key, _dps, record) => {
+    store.set(key, structuredClone(record));
+    return sandboxState.pending.length;
   }
 };
 
@@ -104,6 +115,14 @@ let dbReady = true;
 let db = {};
 let herdId = 7001;
 let token = 'local-only-test-token';
+let dpPipelineBlocked = false;
+let resolverReady = true;
+let resolverBlocked = false;
+let resolverInstance = {};
+let dpPipelineChain = Promise.resolve();
+let resolverProcessingChain = Promise.resolve();
+async function processLocalDPs() { return { saved: true }; }
+const sandboxState = { get pending() { return pending; } };
 
 const sessionStorageKey = 'active-session';
 function isLinkedSession(s = session) { return !!s && Number.isSafeInteger(s.herdId) && s.herdId >= 0 && typeof s.token === 'string' && s.token.length > 0; }
@@ -151,6 +170,8 @@ const api = sandbox.module.exports;
 function makeDP(i) {
   return {
     x: i.toString(16).padStart(64, '0'),
+    yParity: i % 2,
+    herdId: 7001,
     tame: i % 2 === 0,
     index: i % 1024,
     dist: String(i + 1)
