@@ -6,9 +6,9 @@ const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8')
 
 function extract(startMarker, endMarker) {
   const start = source.indexOf(startMarker);
-  if (start < 0) throw new Error(\`Missing: \${startMarker}\`);
+  if (start < 0) throw new Error(`Missing: ${startMarker}`);
   const end = source.indexOf(endMarker, start);
-  if (end < 0) throw new Error(\`Missing end: \${endMarker}\`);
+  if (end < 0) throw new Error(`Missing end: ${endMarker}`);
   return source.slice(start, end).trim();
 }
 
@@ -41,7 +41,7 @@ const sandbox = {
   db: {},
   log(message) { logs.push(String(message)); },
   $(id) {
-    if (!elements.has(id)) throw new Error(\`Unexpected DOM element: \${id}\`);
+    if (!elements.has(id)) throw new Error(`Unexpected DOM element: ${id}`);
     return elements.get(id);
   },
   fmt(value) { return String(value); },
