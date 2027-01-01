@@ -52,13 +52,20 @@ jobs:
             tools/test-snapshot.mjs
             tools/test-recovery.mjs
             tools/test-app-persistence.mjs
+            tools/test-background-lifecycle.mjs
             tools/test-boot-resume.mjs
+            tools/test-ec.mjs
+            tools/test-field.mjs
+            tools/test-flush.mjs
+            tools/test-kangaroo.mjs
             tools/test-sync.mjs
             tools/test-claim.mjs
             tools/test-worker-inputs.mjs
             tools/test-local-resolver.mjs
+            tools/test-offline-local-session.mjs
             tools/test-local-resolver-integration.mjs
             tools/test-real-worker-app-integration.mjs
+            tools/test-real-worker-app-pipeline.mjs
             tools/test-cpu-worker-dp-transfer.mjs
             tools/test-engine-worker-dp.mjs
             tools/test-resource-policy.mjs
@@ -67,6 +74,7 @@ jobs:
             worker/test-dp-collision.mjs
             worker/test-dp-validation.mjs
             worker/test-dp-worker-restart.mjs
+            tools/test-worker-d1.mjs
           )
           failed=0
           for test in "${tests[@]}"; do
@@ -128,6 +136,8 @@ jobs:
             tools/test-browser-app-resolver-pipeline-e2e.mjs
             tools/test-browser-lifecycle.mjs
             tools/test-full-offline-sync-e2e.mjs
+            tools/test-resolver-collision-scale.mjs
+            tools/test-resolver-stress.mjs
           )
           failed=0
           for test in "${tests[@]}"; do
