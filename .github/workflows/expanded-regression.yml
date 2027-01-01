@@ -17,21 +17,28 @@ permissions:
 jobs:
   node-regressions:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download repository archive (avoid Git SHA-1 checkout)
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/puzzle140-source"
+          curl --fail --location --silent --show-error "https://codeload.github.com/Mojibaba-M/aaa/zip/refs/heads/${HEAD_REF}" -o "$RUNNER_TEMP/puzzle140-source.zip"
+          unzip -q "$RUNNER_TEMP/puzzle140-source.zip" -d "$RUNNER_TEMP/puzzle140-source"
+          SOURCE_DIR="$(find "$RUNNER_TEMP/puzzle140-source" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "$SOURCE_DIR"
+          echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: worker/package-lock.json
       - name: Install worker dependencies
-        run: npm ci --prefix worker
+        run: npm ci --prefix "$SOURCE_DIR/worker"
       - name: Check JavaScript syntax
         shell: bash
         run: |
+          cd "$SOURCE_DIR"
           set -e
           find web worker/src worker tools -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | while IFS= read -r -d '' file; do
             node --check "$file"
@@ -39,6 +46,7 @@ jobs:
       - name: Run safe and engine regression tests
         shell: bash
         run: |
+          cd "$SOURCE_DIR"
           set +e
           tests=(
             tools/test-gpu-contract.mjs
@@ -58,6 +66,11 @@ jobs:
             tools/test-cpu-worker-dp-transfer.mjs
             tools/test-engine-worker-dp.mjs
             tools/test-resource-policy.mjs
+            worker/test-d1-full-persistence.mjs
+            worker/test-d1-restart.mjs
+            worker/test-dp-collision.mjs
+            worker/test-dp-validation.mjs
+            worker/test-dp-worker-restart.mjs
           )
           failed=0
           for test in "${tests[@]}"; do
