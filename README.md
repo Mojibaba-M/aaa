@@ -1,6 +1,6 @@
 # puzzle140.com
 
-> **Source review r8 (2026-12-26):** the uploaded baseline already contained the in-flight DP-batch persistence protection; r7 changed documentation and the manifest, not executable source. r8 corrects stale Worker tests and duplicate legacy-migration setup, adds bounded engine/Worker DP verification, and hardens the GPU diagnostic contract. The app remains CPU-only; local Worker/D1 integration, real-browser lifecycle, WebGPU, and deployment are not certified in this review environment. See `REVIEW-RESULTS.md` for exact boundaries.
+> **CI verification update (2027-01-01, PR #4):** the Windows GitHub Actions runner passed the complete Windows validation script on Node 22.24.0, including local D1/Worker, Chromium IndexedDB, offline recovery, and manual-only idempotent synchronization. The expanded Node regression job also passed. The expanded Linux browser suite also passed, including real-browser resolver recovery, 100,000-record stress, and the 100K collision-scale test. The application remains CPU-only; no production API, remote D1, deployment, live submission, claim, signing, or broadcast was used. GPU hardware validation remains a separate gate. See REVIEW-RESULTS.md.
 
 A distributed Pollard's Kangaroo pool hunting the private key to **Bitcoin Puzzle 140**
 (14.000016 BTC). Static page plus a serverless backend. Runs on Cloudflare's free tier.
@@ -109,11 +109,11 @@ the inverse stops being the bottleneck.
 | EC group law and batch inversion | 65 checks were reported in prior Surface runs. |
 | Kangaroo CPU engine | User's Surface run solved 22-, 26- and 30-bit multi-client tests with exact key matches. This is not a solve of the 140-bit puzzle. |
 | Session, Snapshot, recovery and boot/resume | Automated tests passed in the supplied source set; the six dependency-free suites were rerun during this revision. |
-| Manual DP synchronization | Mock-transport tests pass. Sending is manual; network restoration does not auto-submit. |
+| Manual DP synchronization | Actual browser/Worker/D1 offline-to-manual-sync E2E passed. Reconnection caused zero automatic submissions; the dropped acknowledgment was retried with the identical batch ID and payload, with no duplicate D1 writes. |
 | Worker input validation | Passed in this review environment using the included locked dependencies. |
-| Local Worker + D1 | The isolated test is present. It was blocked in this review environment because Wrangler requires Node >=22.19 while the review runtime is Node 22.16; rerun on the project's Node 22.21 Surface environment. |
-| DP batch idempotency | Implemented. `worker/test-dp-validation.mjs` could not run here because the included native `workerd` binary is Windows-specific and this review runtime is Linux. Run it on Windows with the locked dependencies. |
-| Claim path | Source and local safety tests exist. No live UTXO build, claim, or broadcast was performed. Scheduled recovery does not invoke transaction construction or broadcast. |
+| Local Worker + D1 | Passed on a Windows GitHub Actions runner using isolated local D1: canonical migrations, stats, herd allocation, counters, invalid-DP accounting, ban threshold, full-table persistence, restart, collision and Worker restart. No remote D1 was used. |
+| DP batch idempotency | Passed local Worker validation and full browser E2E: after a committed DP's response was dropped, the same batch was retried and acknowledged without duplicate D1 rows or counters. |
+| Browser lifecycle | Passed on Windows GitHub Actions: real CPU Worker, 229,067 persisted DPs, six-field integrity, browser restart/offline recovery, and zero automatic submissions. |\n| Claim path | Source and local safety tests exist. No live UTXO build, claim, or broadcast was performed. Scheduled recovery does not invoke transaction construction or broadcast. |
 | GPU / WebGPU | Diagnostic now compares points, 192-bit distances and DP records, and shader status flags report overflow/capacity errors. WGSL is still not compiled or run on Iris Xe and is not connected to the app. The app still runs CPU. |
 
 A successful small-interval Kangaroo test validates implementation behavior on those test

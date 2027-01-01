@@ -576,6 +576,32 @@ try {
     'verified online config'
   );
 
+  const resolverBoot = await waitFor(
+    async () => cdp.eval(
+      sid,
+      `(() => {
+        const status = window.getLocalResolverStatus?.();
+        const logText = document.querySelector('#log')?.textContent || '';
+        return status?.ready || logText.includes('LOCAL RESOLVER INITIALIZATION FAILED')
+          ? { status, logText }
+          : null;
+      })()`
+    ),
+    'initial LocalResolver initialization',
+    30000
+  );
+
+  assert.equal(
+    resolverBoot.status?.ready,
+    true,
+    'LocalResolver did not become ready before Worker integration: ' +
+      JSON.stringify(resolverBoot)
+  );
+
+  console.log(
+    'PASS: LocalResolver initialized before real Worker integration.'
+  );
+
   console.log(
     'PASS: App booted in Chromium and validated local jump table/config.'
   );

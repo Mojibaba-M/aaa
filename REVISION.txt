@@ -24,3 +24,22 @@ Validation status:
 - GPU remains disabled; no Iris Xe compile/run or CPU/GPU parity is claimed.
 - No production API, remote D1, deployment, live DP submission, claim, signing,
   or broadcast was performed.
+
+
+CI verification follow-up (2027-01-01):
+- The corrected D1 persistence, collision and Worker-restart tests passed on a
+  Windows GitHub Actions runner using Node 22.24.0.
+- The actual Chromium LocalResolver store test passed, including 1,203 records,
+  restart restoration, corrupt-chunk rejection and preservation of unrelated
+  IndexedDB data.
+- Full offline-to-manual-sync E2E passed: real CPU Worker output, offline
+  snapshot recovery, no automatic submission after reconnect, dropped response,
+  identical batch retry and no duplicate D1 writes.
+- Browser lifecycle passed with 229,067 real Worker DPs persisted and restored.
+- The test harness now waits for asynchronous LocalResolver initialization
+  before calling its Worker test hooks. Production readiness checks were not
+  weakened.
+- Expanded Node regression CI passed. Expanded Linux browser scale/stress CI
+  also passed, including 100,000-record resolver stress and the 100K collision-scale test.
+- No production API, remote D1, deployment, live DP submission, claim, signing,
+  or broadcast was performed. GPU remains disabled pending device validation.
