@@ -199,12 +199,12 @@ const sandbox = {
     store.set(key, structuredClone(value));
   },
   dbQueueAppend: async (key, dps, record) => {
-    const previous = store.get(key) || record;
+    const previous = store.get(key) || null;
     const queue = queueStore.get(key) || [];
     queue.push(...structuredClone(dps));
     queueStore.set(key, queue);
-    const queueCount = (previous.queueCount || 0) + dps.length;
-    const nextQueueChunkId = (previous.nextQueueChunkId || 0) + 1;
+    const queueCount = (previous?.queueCount || 0) + dps.length;
+    const nextQueueChunkId = (previous?.nextQueueChunkId || 0) + 1;
     const copy = structuredClone(record);
     copy.queueCount = queueCount;
     copy.nextQueueChunkId = nextQueueChunkId;
