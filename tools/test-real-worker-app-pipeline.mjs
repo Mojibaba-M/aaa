@@ -121,11 +121,11 @@ const onWorkerSource = extract(
 
 const persistSource = extract(
   'function persist()',
-  'function persistPendingQueue()'
+  'function persistPendingQueue(dps)'
 );
 
 const queueSource = extract(
-  'function persistPendingQueue()',
+  'function persistPendingQueue(dps)',
   'async function apiGet(path)'
 );
 
