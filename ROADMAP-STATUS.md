@@ -2,17 +2,39 @@
 
 | Area | Status | Evidence / next boundary |
 |---|---|---|
-| Field and elliptic-curve arithmetic | Verified in prior Surface runs | Existing `test-field` / `test-ec` results were reported by the user; their source files were not in the supplied ZIP. |
-| Kangaroo CPU engine | Verified on Surface for 22/26/30-bit test intervals | User's latest run solved 3/3 with exact key matches. This does not prove a 140-bit solve. |
-| Local DP persistence | Verified | App persistence tests, including current in-flight batch on page exit. |
-| Snapshot and recovery | Verified | Exact state restoration and deterministic continuation tests. |
-| Offline app shell and Worker startup | Verified in prior browser tests | Cached assets, offline Worker initialization and snapshot recovery previously passed on the user's browser. |
-| Manual DP synchronization client | Implemented and mock-tested | No automatic send. Requires updated Worker deployment and local D1 integration test before live use. |
-| Worker DP idempotency | Source hardened and statically reviewed | Baseline D1 migration and isolated local Worker/D1 integration test added in this revision. Concurrent lease/idempotency collision tests still require a valid cryptographic DP fixture and full Wrangler run on Node >=22.19. |
-| Claim transaction construction | Hardened and input-tested | No live UTXO build or broadcast. Claim processor is not exposed as a manual API operation. |
-| GPU / WebGPU | Not complete; disabled | The current ZIP contains `web/engine/kangaroo.wgsl` and versioned validation candidates. The active shader differs from the validation baseline in its jump-index fallback loop; it has no driver and is not loaded by `app.js`. Static review found unreported 192-bit carry overflow, DP output-capacity overflow requiring host rejection, and no explicit all-denominators-zero error path. It has not been compiled or validated on the Surface Iris Xe. |
-| Production deployment | Not performed | Requires separate review, production schema reconciliation, and explicit authorization. |
+| Field and elliptic-curve arithmetic | Verified | Surface and CI regression suites pass; exact arithmetic tests are included in the expanded suite. |
+| Kangaroo CPU engine | Verified for bounded test intervals | 22/26/30-bit toy intervals have passed with exact key matches in prior Surface validation. This does not prove a 140-bit solve. |
+| Local DP persistence | Verified | IndexedDB persistence, in-flight batch recovery, restart, and real-browser resolver tests pass. |
+| Snapshot and recovery | Verified | Offline restart, snapshot restoration, deterministic continuation, and Worker recovery pass. |
+| Offline app shell and Worker startup | Verified | Chromium lifecycle and offline-to-manual-sync E2E pass on Windows and CI browser runners. |
+| Manual DP synchronization client | Implemented and locally E2E-tested | Reconnect does not auto-submit; actual manual Sync and idempotent retry after a dropped response pass. Production deployment remains separate. |
+| Worker DP idempotency | Verified in isolated local D1 | Versioned migrations, valid-DP ingestion, duplicate retry, collision recovery, persistence, and Worker restart suites pass. No remote D1 was used. |
+| Claim transaction construction | Test-only safety coverage | Claim builder/input tests exist, but no live UTXO build, claim, signing, or broadcast was performed. Scheduled recovery does not invoke claim processing. |
+| GPU / WebGPU | Disabled; not production-ready | GPU experiments showed exact parity in bounded paired tests but were slower than CPU on the Surface and encountered device-loss issues at larger batches. The app remains CPU-only. |
+| Production deployment | Not performed | Production schema reconciliation, security review, deployment, live DP submission, and any claim/sign/broadcast require separate explicit authorization. |
 
+## Current release-gate status (2027-01-01)
+
+### Completed and verified
+
+- The complete Windows Surface validation runner passed all eight suites on Node.js 22.21.0.
+- GitHub Actions passed on the merged `main` commit `234835447023284a0a4f6281bb06e7e8f5fdcd515b0fdf07ad64f1d393c8385f`:
+  - Dependency audit
+  - Persistence regression
+  - Windows Surface regression
+  - Expanded Node regressions
+  - Expanded real-browser Chromium regressions
+- The browser E2E verified offline boot/continuation, IndexedDB persistence, restart recovery, reconnect without automatic submission, manual Sync, and idempotent retry after a dropped response.
+- Isolated local Worker/D1 tests verified versioned migrations, persistence across restart, valid DP ingestion, idempotency, collision recovery, and Worker restart. No remote D1 was accessed.
+
+### Still open / intentionally not authorized
+
+1. **Branch protection:** no repository rulesets were returned by the available GitHub API. The branch-protection endpoint could not be re-read with the connected integration's permissions. The four workflows retain path filters, so they do not all run on every possible PR. Do not configure all four as required checks until an always-present required-check strategy is designed and enabled by a repository administrator.
+2. **GPU:** remains disabled in the application. Surface paired tests showed GPU slower than CPU, and larger-batch device-loss behavior remains unresolved. No GPU production driver is approved.
+3. **Production:** reconcile the production D1 schema/history and complete a separate security review before any deployment.
+4. **Live operations:** live DP submission, claim processing, private-key signing, and broadcast remain outside this validation and require separate explicit authorization.
+
+The historical revision notes below record what was pending at each earlier checkpoint. The current status above supersedes older pending-test statements where newer Surface and GitHub Actions evidence is available.
 
 ## Added in 2026-12-25 continuation
 
