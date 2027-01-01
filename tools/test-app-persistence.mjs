@@ -14,7 +14,7 @@ function extract(startMarker, endMarker) {
 
 const validAddrSource = extract('function validAddr(a)', 'function openDB()');
 const isLinkedSessionSource = extract('function isLinkedSession(s = session)', 'function createLocalSession()');
-const validateSessionSource = extract('function validateSession(s, herdSize = null)', 'async function boot()');
+const validateSessionSource = extract('function validateSession(s, herdSize = null)', 'function processLocalDPs(dps)');
 const makeSessionRecordSource = extract('function makeSessionRecord()', 'function persist()');
 const persistSource = extract('function persist()', 'async function apiGet(path)');
 const onWorkerSource = extract('function onWorker(e)', 'function stopWorker()');
@@ -93,9 +93,9 @@ const harness = [
   'let stopping = false;',
   'let dpPipelineChain = Promise.resolve();',
   'let resolverProcessingChain = Promise.resolve();',
-  'let dpPipelineBlocked = false;',
+  'let dpPipelineBlocked = false;',\n  'const TEST_SESSION_KEY = \'offline-integration-test\';',\n  'function stopWorker() { if (worker) worker.terminate(); worker = null; stopping = false; }',
   "const SESSION_KEY = 'active-session';",
-  'let sessionStorageKey = SESSION_KEY;',
+  'let sessionStorageKey = SESSION_KEY;\nconst TEST_SESSION_KEY = 'offline-integration-test';',
   validAddrSource,
   isLinkedSessionSource,
   validateSessionSource,
