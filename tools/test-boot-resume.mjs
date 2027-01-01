@@ -24,7 +24,7 @@ const bootSource = extract(
 );
 
 const startWorkerSource = extract(
-  'async function startWorker()',
+  'async function startWorker(workerConfig = cfg)',
   "$('start').onclick"
 );
 
@@ -88,6 +88,8 @@ const testSnapshot = {
 
 const testDP = {
   x: '0'.repeat(64),
+  yParity: 0,
+  herdId: 7001,
   tame: true,
   index: 0,
   dist: '10'
