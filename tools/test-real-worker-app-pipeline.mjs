@@ -114,7 +114,7 @@ function extract(startMarker, endMarker) {
   return app.slice(start, end).trim();
 }
 
-console.log('APP EXTRACTION DIAGNOSTICS:', { appPath, appLength: app.length, makeSessionRecord: app.indexOf('function makeSessionRecord()'), persist: app.indexOf('function persist()'), persistPendingQueue: app.indexOf('function persistPendingQueue(dps)'), apiGet: app.indexOf('async function apiGet(path)') });
+console.log('APP EXTRACTION DIAGNOSTICS:', { appPath, appLength: app.length, makeSessionRecord: app.indexOf('function makeSessionRecord()'), persist: app.indexOf('function persist() {'), persistPendingQueue: app.indexOf('function persistPendingQueue(dps) {'), apiGet: app.indexOf('async function apiGet(path) {') });
 
 const onWorkerSource = extract(
   'function onWorker(e)',
