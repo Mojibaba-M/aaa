@@ -269,6 +269,18 @@ try {
   if (!bootLog.includes('Config ready. Puzzle 140')) {
     throw new Error('App did not accept Worker config. Browser log: ' + bootLog + ' | local API trace: ' + JSON.stringify(apiTrace));
   }
+  const initialResolver = await waitFor(async () => cdp.eval(sid, `(() => {
+    const status = window.getLocalResolverStatus?.();
+    const logText = document.querySelector('#log')?.textContent || '';
+    return status?.ready || logText.includes('LOCAL RESOLVER INITIALIZATION FAILED')
+      ? { status, logText }
+      : null;
+  })()`), 'initial LocalResolver initialization');
+  if (!initialResolver.status?.ready) {
+    throw new Error('Initial LocalResolver initialization failed: ' + JSON.stringify(initialResolver));
+  }
+  console.log('PASS: LocalResolver completed initialization before Worker startup.');
+
   console.log('PASS: Actual app booted; configuration came from the locally hosted actual Worker.');
 
   console.log('3. Running actual Kangaroo Worker and persisting a mathematically valid DP + Snapshot...');
@@ -290,6 +302,18 @@ try {
   await waitFor(async () => cdp.eval(sid, `document.querySelector('#log')?.textContent?.includes('Using previously verified local configuration.')`), 'offline cached config');
   const offline = await cdp.eval(sid, `({ online:navigator.onLine, controller:!!navigator.serviceWorker?.controller })`);
   assert.equal(offline.online, false); assert.equal(offline.controller, true);
+  const offlineResolver = await waitFor(async () => cdp.eval(sid, `(() => {
+    const status = window.getLocalResolverStatus?.();
+    const logText = document.querySelector('#log')?.textContent || '';
+    return status?.ready || logText.includes('LOCAL RESOLVER INITIALIZATION FAILED')
+      ? { status, logText }
+      : null;
+  })()`), 'offline LocalResolver initialization');
+  if (!offlineResolver.status?.ready) {
+    throw new Error('Offline LocalResolver initialization failed: ' + JSON.stringify(offlineResolver));
+  }
+  console.log('PASS: Offline LocalResolver restored and ready before snapshot recovery.');
+
   console.log('PASS: Browser restarted offline; Service Worker and cached verified config are active.');
 
   console.log('5. Restoring the saved Kangaroo snapshot and continuing offline...');
