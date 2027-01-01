@@ -36,6 +36,8 @@
 // never sends these):
 //   - init.config.testFixedBatchRounds (positive integer): pins the batch round
 //     count so tests can replay exact CPU references.
+//   - init.config.testFixedBatchCount (positive integer): automatically stops
+//     after exactly this many completed batches; requires testFixedBatchRounds.
 //   - init.shaderText (string): use this WGSL source instead of fetching
 //     ./engine/kangaroo.gpu-worker-v1.wgsl, so tests can compile a fault-injected
 //     copy without touching any shader file on disk.
@@ -95,8 +97,10 @@ let lastReportJumps = 0;
 let currentResourceProfile = 'balanced';
 let batchJumps = RESOURCE_PROFILES.balanced.initialBatchJumps;
 
-// Test seam: pinned batch size (see header).
+// Test seams: pinned batch size and optional finite batch count (see header).
 let fixedTestRounds = null;
+let fixedTestBatchLimit = null;
+let fixedTestBatchesCompleted = 0;
 
 // GPU session state.
 let gpu = null; // null until init attempted; {enabled, reason, ...} afterwards
@@ -718,6 +722,14 @@ async function initialize(m) {
     fixedTestRounds = cfg.testFixedBatchRounds;
   }
 
+  if (cfg.testFixedBatchCount !== undefined && cfg.testFixedBatchCount !== null) {
+    if (!Number.isInteger(cfg.testFixedBatchCount) || cfg.testFixedBatchCount <= 0 || fixedTestRounds === null) {
+      throw new Error('Invalid testFixedBatchCount: requires positive testFixedBatchRounds');
+    }
+    fixedTestBatchLimit = cfg.testFixedBatchCount;
+    fixedTestBatchesCompleted = 0;
+  }
+
   const table = await getJumpTable(cfg);
 
   // GPU session is set up before any Kangaroo state exists, so a GPU setup
@@ -951,6 +963,17 @@ async function loop() {
           cpuBatches: cpuBatchCount
         }
       });
+
+      if (fixedTestBatchLimit !== null) {
+        fixedTestBatchesCompleted++;
+        if (fixedTestBatchesCompleted >= fixedTestBatchLimit) {
+          // Deterministic test-only stop: do not let the Worker race ahead while
+          // the main thread performs expensive independent DP verification.
+          running = false;
+          finishStop();
+          break;
+        }
+      }
 
       if (pendingSnapshotRequest) {
         pendingSnapshotRequest = false;

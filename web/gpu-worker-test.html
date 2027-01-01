@@ -81,10 +81,10 @@ function log(v = '') {
 }
 $('downloadReport').addEventListener('click', downloadReport);
 $('clearReport').addEventListener('click', () => {
-  localStorage.removeItem(REPORT_KEY);
   logLines.length = 0;
   $('log').textContent = 'Saved report cleared.';
   setStatus('Saved report cleared.');
+  localStorage.removeItem(REPORT_KEY);
 });
 try {
   const prior = JSON.parse(localStorage.getItem(REPORT_KEY) || 'null');
@@ -94,7 +94,7 @@ try {
     setStatus('Previous partial report restored. Download it before starting a new run.');
   }
 } catch (e) { console.warn('Could not restore previous report:', e); }
-function setStatus(v) { $('status').textContent = v; }
+function setStatus(v) { $('status').textContent = v; persistReport(); }
 
 const results = [];
 function check(ok, name, detail = '') {
@@ -187,6 +187,7 @@ async function dispatchV1(device, pipeline, cfg, jumps, initial, rounds, maxDps,
   const dpCountB = device.createBuffer({ size: 4, usage: U.STORAGE | U.COPY_SRC | U.COPY_DST });
   const statusB = device.createBuffer({ size: 4, usage: U.STORAGE | U.COPY_SRC | U.COPY_DST });
   const paramsB = makeBuffer(device, paramsData, U.UNIFORM | U.COPY_SRC);
+  device.queue.writeBuffer(paramsB, 0, paramsData);
   device.queue.writeBuffer(pointsB, 0, pointsData);
   device.queue.writeBuffer(distB, 0, distData);
   device.queue.writeBuffer(jumpPointsB, 0, jumpPointsData);
@@ -241,6 +242,8 @@ async function dispatchV1(device, pipeline, cfg, jumps, initial, rounds, maxDps,
     }
     inputReadback.unmap();
     log({ directInputReadback: { pass: inputMismatchCount === 0, totalMismatches: inputMismatchCount, first: firstInputMismatch, buffers: inputDetails } });
+    check(inputMismatchCount === 0, 'Direct kernel input buffers round-trip before dispatch',
+      `${inputMismatchCount} mismatches${firstInputMismatch ? '; first=' + JSON.stringify(firstInputMismatch) : ''}`);
   } finally {
     try { inputReadback.destroy(); } catch {}
   }
@@ -337,6 +340,7 @@ function compareState(cpu, gpu, cfg) {
 }
 
 // ---------------------------------------------------------------- worker harness
+const activeWorkers = new Set();
 function spawnWorker() {
   const w = new Worker('./gpu-worker.js', { type: 'module' });
   const queue = [];
@@ -352,6 +356,7 @@ function spawnWorker() {
     if (idx >= 0) waiters.splice(idx, 1)[0].resolve({ type: 'error', error: e.message });
     else queue.push({ type: 'error', error: e.message || 'worker error' });
   };
+  activeWorkers.add(w);
   return {
     worker: w,
     send: msg => w.postMessage(msg),
@@ -368,12 +373,12 @@ function spawnWorker() {
         waiters.push({ pred: myPred });
       });
     },
-    terminate: () => w.terminate(),
+    terminate: () => { activeWorkers.delete(w); w.terminate(); },
     queue
   };
 }
 
-function makeWorkerConfig({ dpBits, fixedRounds, shaderText } = {}) {
+function makeWorkerConfig({ dpBits, fixedRounds, fixedBatches, shaderText } = {}) {
   const cfg = {
     puzzle: PUZZLE,
     targetPubkey: TARGET_PUBKEY,
@@ -386,6 +391,7 @@ function makeWorkerConfig({ dpBits, fixedRounds, shaderText } = {}) {
     fingerprint: CONFIG_FINGERPRINT
   };
   if (fixedRounds) cfg.testFixedBatchRounds = fixedRounds;
+  if (fixedBatches) cfg.testFixedBatchCount = fixedBatches;
   const init = { type: 'init', config: cfg, herdId: 0, snapshot: null };
   if (shaderText !== undefined) init.shaderText = shaderText;
   return init;
@@ -550,7 +556,7 @@ $('run').addEventListener('click', async () => {
     // ============================ B. worker tests ============================
     setStatus('B1: worker soak (real Worker, fixed 32-round batches)...');
     const w1 = spawnWorker();
-    w1.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32 }));
+    w1.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32, fixedBatches: 3 }));
     const ready1 = await w1.waitFor(m => m.type === 'ready', { desc: 'ready' });
     check(ready1.gpu && ready1.gpu.enabled === true, 'B1 ready reports GPU enabled', JSON.stringify(ready1.gpu));
     check(ready1.gpu.maxDps === 32768, 'B1 maxDps for dpBits=8 is 32768', String(ready1.gpu.maxDps));
@@ -579,8 +585,9 @@ $('run').addEventListener('click', async () => {
     check(allGpu, 'B1 all three batches actually executed on GPU', JSON.stringify(batches1.map(p => ({ backend: p.backend, gpu: p.gpu }))));
     check(batches1.length === 3 && batches1[2].gpu && batches1[2].gpu.gpuBatches === 3, 'B1 GPU batch counter reached 3', JSON.stringify(batches1.map(p => p.gpu && p.gpu.gpuBatches)));
 
-    w1.send({ type: 'stop' });
-    const stopped1 = await w1.waitFor(m => m.type === 'stopped', { desc: 'stopped' });
+    const stopped1 = await w1.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped after exactly 3 batches' });
+    check(BigInt(stopped1.snapshot.jumped) === 3n * 32n * BigInt(HERD_SIZE),
+      'B1 Worker stops at exactly three batches', `jumped=${stopped1.snapshot.jumped}`);
     const ref1 = referenceAfter(stopped1.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped1.snapshot) === JSON.stringify(ref1.snapshot()),
       'B1 final snapshot byte-identical to CPU reference', `jumped=${stopped1.snapshot.jumped}`);
@@ -612,7 +619,7 @@ $('run').addEventListener('click', async () => {
       'invalid-jump patch'
     );
     const w2 = spawnWorker();
-    w2.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32, shaderText: patchedInvalid }));
+    w2.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32, fixedBatches: 3, shaderText: patchedInvalid }));
     const ready2 = await w2.waitFor(m => m.type === 'ready', { desc: 'ready w2' });
     check(ready2.gpu && ready2.gpu.enabled === true, 'B2 patched shader still accepted at init', JSON.stringify(ready2.gpu));
     w2.send({ type: 'resource-profile', profile: 'maximum' });
@@ -622,8 +629,7 @@ $('run').addEventListener('click', async () => {
     for (let i = 0; i < 3; i++) {
       batches2.push(await w2.waitFor(m => m.type === 'progress', { desc: `progress w2 ${i + 1}` }));
     }
-    w2.send({ type: 'stop' });
-    const stopped2 = await w2.waitFor(m => m.type === 'stopped', { desc: 'stopped w2' });
+    const stopped2 = await w2.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w2 after exactly 3 batches' });
     const ref2 = referenceAfter(stopped2.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped2.snapshot) === JSON.stringify(ref2.snapshot()),
       'B2 invalid-jump flag forces rollback to exact CPU state', `jumped=${stopped2.snapshot.jumped}`);
@@ -644,29 +650,27 @@ $('run').addEventListener('click', async () => {
       'overflow patch'
     );
     const w3 = spawnWorker();
-    w3.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32, shaderText: patchedOverflow }));
+    w3.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32, fixedBatches: 3, shaderText: patchedOverflow }));
     await w3.waitFor(m => m.type === 'ready', { desc: 'ready w3' });
     w3.send({ type: 'resource-profile', profile: 'maximum' });
     await w3.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w3' });
     w3.send({ type: 'start' });
     for (let i = 0; i < 3; i++) await w3.waitFor(m => m.type === 'progress', { desc: `progress w3 ${i + 1}` });
-    w3.send({ type: 'stop' });
-    const stopped3 = await w3.waitFor(m => m.type === 'stopped', { desc: 'stopped w3' });
+    const stopped3 = await w3.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w3 after exactly 3 batches' });
     const ref3 = referenceAfter(stopped3.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped3.snapshot) === JSON.stringify(ref3.snapshot()),
       'B3 overflow flag forces rollback to exact CPU state', `jumped=${stopped3.snapshot.jumped}`);
 
     setStatus('B4: DP capacity rollback (dpBits=1, 130 rounds, maxDps 65536)...');
     const w4 = spawnWorker();
-    w4.send(makeWorkerConfig({ dpBits: 1, fixedRounds: 130 }));
+    w4.send(makeWorkerConfig({ dpBits: 1, fixedRounds: 130, fixedBatches: 1 }));
     const ready4 = await w4.waitFor(m => m.type === 'ready', { desc: 'ready w4' });
     check(ready4.gpu.maxDps === 65536, 'B4 maxDps for dpBits=1 is capped at 65536', String(ready4.gpu.maxDps));
     w4.send({ type: 'resource-profile', profile: 'maximum' });
     await w4.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w4' });
     w4.send({ type: 'start' });
     const p4 = await w4.waitFor(m => m.type === 'progress', { desc: 'progress w4', timeoutMs: 300000 });
-    w4.send({ type: 'stop' });
-    const stopped4 = await w4.waitFor(m => m.type === 'stopped', { desc: 'stopped w4' });
+    const stopped4 = await w4.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w4 after exactly 1 batch' });
     const ref4 = referenceAfter(stopped4.snapshot.jumped, 1, 130);
     check(JSON.stringify(stopped4.snapshot) === JSON.stringify(ref4.snapshot()),
       'B4 capacity overrun rolls back to exact CPU state', `jumped=${stopped4.snapshot.jumped}`);
@@ -679,7 +683,7 @@ $('run').addEventListener('click', async () => {
 
     setStatus('B5: snapshot restore into a fresh Worker...');
     const w5 = spawnWorker();
-    const init5 = makeWorkerConfig({ dpBits: 8, fixedRounds: 32 });
+    const init5 = makeWorkerConfig({ dpBits: 8, fixedRounds: 32, fixedBatches: 1 });
     init5.snapshot = s1;
     w5.send(init5);
     const ready5 = await w5.waitFor(m => m.type === 'ready', { desc: 'ready w5' });
@@ -689,15 +693,14 @@ $('run').addEventListener('click', async () => {
     await w5.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w5' });
     w5.send({ type: 'start' });
     await w5.waitFor(m => m.type === 'progress', { desc: 'progress w5' });
-    w5.send({ type: 'stop' });
-    const stopped5 = await w5.waitFor(m => m.type === 'stopped', { desc: 'stopped w5' });
+    const stopped5 = await w5.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w5 after exactly 1 batch' });
     const cont5 = referenceAfter(stopped5.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped5.snapshot) === JSON.stringify(cont5.snapshot()),
       'B5 restored worker continues byte-identical to CPU', `jumped=${stopped5.snapshot.jumped}`);
 
     setStatus('B6: stop behavior (production dpBits=26 config)...');
     const w6 = spawnWorker();
-    w6.send(makeWorkerConfig({ dpBits: 26, fixedRounds: 64 }));
+    w6.send(makeWorkerConfig({ dpBits: 26, fixedRounds: 64, fixedBatches: 1 }));
     const ready6 = await w6.waitFor(m => m.type === 'ready', { desc: 'ready w6' });
     check(ready6.gpu.enabled === true && ready6.gpu.maxDps === 64,
       'B6 production dpBits=26 accepted, maxDps=64', JSON.stringify(ready6.gpu));
@@ -705,8 +708,7 @@ $('run').addEventListener('click', async () => {
     await w6.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w6' });
     w6.send({ type: 'start' });
     await w6.waitFor(m => m.type === 'progress', { desc: 'progress w6' });
-    w6.send({ type: 'stop' });
-    const stopped6 = await w6.waitFor(m => m.type === 'stopped', { desc: 'stopped w6' });
+    const stopped6 = await w6.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped w6 after exactly 1 batch' });
     check(stopped6.snapshot && /^1$/.test(stopped6.snapshot.version), 'B6 stopped carries a version-1 snapshot');
     Kangaroo.fromSnapshot(makeKangConfig(26), stopped6.snapshot);
     check(true, 'B6 stopped snapshot restores cleanly');
@@ -733,6 +735,12 @@ $('run').addEventListener('click', async () => {
     window.__gpuWorkerTestResults = { results, pass: false, error: String(e?.message || e) };
     setStatus(`Error: ${e?.message || e}`);
   } finally {
+    // Always release every experimental Worker and its WebGPU device,
+    // including when a test assertion or timeout aborts the suite.
+    for (const worker of activeWorkers) {
+      try { worker.terminate(); } catch {}
+    }
+    activeWorkers.clear();
     if (device) {
       intentionalDestroy = true;
       try { device.destroy(); } catch {}
