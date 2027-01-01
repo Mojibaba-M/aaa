@@ -18,6 +18,11 @@ function extract(startMarker, endMarker) {
   return source.slice(start, end).trim();
 }
 
+const makeSessionRecordSource = extract(
+  'function makeSessionRecord()',
+  'function persist()'
+);
+
 const persistSource = extract(
   'function persist()',
   'async function apiGet(path)'
@@ -129,6 +134,7 @@ function isLocalSession(s = session) { return !!s && s.mode === 'local'; }
 function validAddr(value) { return typeof value === 'string' && value.length > 20; }
 async function allocateHerd() { throw new Error('Unexpected Herd allocation in linked-session test'); }
 
+${makeSessionRecordSource}
 ${persistSource}
 ${flushSource}
 
