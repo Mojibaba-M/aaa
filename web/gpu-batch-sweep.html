@@ -71,7 +71,7 @@ function workerRun(kind,trial,rounds){
    for(let i=0;i<BATCHES;i++){
     const p=await waitFor(m=>m.type==='progress'||m.type==='error','batch '+(i+1));
     if(p.type==='error')throw new Error(p.error);
-    if(kind==='gpu'&&p.backend!=='gpu')throw new Error('GPU fell back to '+p.backend+' at batch '+(i+1));
+    if(kind==='gpu'&&p.backend!=='gpu'){log({gpuFallback:{rounds,trial,batch:i+1,backend:p.backend,reason:p.gpu?.reason||null,gpuBatches:p.gpu?.gpuBatches??null,cpuBatches:p.gpu?.cpuBatches??null,batchMs:p.batchMs,jumps:p.jumps}});throw new Error('GPU fell back to '+p.backend+' at batch '+(i+1)+': '+(p.gpu?.reason||'reason unavailable'));}
     if(kind==='cpu'&&!p.cpuTiming)throw new Error('CPU timing telemetry missing');
     samples.push(p);status('Rounds '+rounds+' · trial '+trial+'/'+TRIALS+' · '+kind.toUpperCase()+' batch '+(i+1)+'/'+BATCHES);
    }
