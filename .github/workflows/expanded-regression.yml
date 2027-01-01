@@ -7,6 +7,14 @@ on:
       - 'worker/**'
       - 'tools/**'
       - '.github/workflows/expanded-regression.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - 'worker/**'
+      - 'tools/**'
+      - '.github/workflows/expanded-regression.yml'
 
 concurrency:
   group: expanded-regression-${{ github.event.pull_request.number || github.ref }}
@@ -22,7 +30,7 @@ jobs:
     steps:
       - name: Download repository archive (avoid Git SHA-1 checkout)
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/puzzle140-source"
           curl --fail --location --silent --show-error "https://codeload.github.com/Mojibaba-M/aaa/zip/${HEAD_SHA}" -o "$RUNNER_TEMP/puzzle140-source.zip"
@@ -101,7 +109,7 @@ jobs:
     steps:
       - name: Download repository archive (avoid Git SHA-1 checkout)
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/puzzle140-source"
           curl --fail --location --silent --show-error "https://codeload.github.com/Mojibaba-M/aaa/zip/${HEAD_SHA}" -o "$RUNNER_TEMP/puzzle140-source.zip"
