@@ -522,7 +522,7 @@ function gpuLostSignal(session) {
 
 async function runGpuBatch(session, rounds, preState) {
   const batchTimingStart = performance.now();
-  const timing = { packAndWriteMs: 0, dispatchSubmitMs: 0, dispatchWaitMs: 0, readbackSubmitMs: 0, readbackWaitAndMapMs: 0 };
+  const timing = { packAndWriteMs: 0, dispatchSubmitMs: 0, dispatchWaitMs: 0, readbackSubmitMs: 0, readbackQueueWaitMs: 0, mapAsyncMs: 0 };
   const { device, buffers, bindGroup, staging, stagingLayout } = session;
   const herdSize = kang.n;
 
@@ -603,11 +603,13 @@ async function runGpuBatch(session, rounds, preState) {
       device.queue.onSubmittedWorkDone(),
       gpuLostSignal(session)
     ]);
+    timing.readbackQueueWaitMs = performance.now() - readbackWaitStartedAt;
+    const mapStartedAt = performance.now();
     await Promise.race([
       staging.mapAsync(GPUMapMode.READ),
       gpuLostSignal(session)
     ]);
-    timing.readbackWaitAndMapMs = performance.now() - readbackWaitStartedAt;
+    timing.mapAsyncMs = performance.now() - mapStartedAt;
   } catch (e) {
     try { staging.unmap(); } catch { /* not mapped */ }
     throw new Error(String(e?.message || e));
