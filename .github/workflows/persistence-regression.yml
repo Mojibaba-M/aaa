@@ -2,17 +2,9 @@ name: Persistence regression
 
 on:
   pull_request:
-    paths:
-      - 'web/app.js'
-      - 'tools/test-app-persistence.mjs'
-      - '.github/workflows/persistence-regression.yml'
   push:
     branches:
       - main
-    paths:
-      - 'web/app.js'
-      - 'tools/test-app-persistence.mjs'
-      - '.github/workflows/persistence-regression.yml'
 
 permissions:
   contents: read
