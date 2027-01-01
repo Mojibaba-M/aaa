@@ -185,8 +185,8 @@ LocalResolver-ready state (or fail with the initialization diagnostic) before
 starting the test Worker. No safety guard was weakened.
 
 The Windows run passed after that correction. The expanded Node regression job
-also passed on the same PR commit. The separate expanded Linux browser suite,
-including resolver scale/stress cases, was still running when this note was
+also passed on the same PR commit. The expanded Linux browser suite,
+including resolver scale/stress cases, also passed on the same PR commit. It included 100,000-record resolver stress and a 100K collision-scale run. This note was
 written. See PR #4 and its Actions runs for final status.
 
 All Windows tests used temporary local D1 and disposable Chromium profiles.
