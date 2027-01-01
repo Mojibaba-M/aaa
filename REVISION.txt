@@ -40,6 +40,6 @@ CI verification follow-up (2027-01-01):
   before calling its Worker test hooks. Production readiness checks were not
   weakened.
 - Expanded Node regression CI passed. Expanded Linux browser scale/stress CI
-  was still running at the time of this update.
+  also passed, including 100,000-record resolver stress and the 100K collision-scale test.
 - No production API, remote D1, deployment, live DP submission, claim, signing,
   or broadcast was performed. GPU remains disabled pending device validation.
