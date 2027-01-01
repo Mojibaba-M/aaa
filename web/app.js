@@ -555,7 +555,9 @@ function makeSessionRecord() {
         createdAt: inflightBatch.createdAt
       }
     : null;
-  copy.totalJumps = totalJumps;
+  // Keep the last checkpoint's jump count until a matching snapshot is persisted.
+  // Live Worker progress is represented by the durable DP queue, not this checkpoint field.
+  copy.totalJumps = Number.isSafeInteger(session.totalJumps) ? session.totalJumps : totalJumps;
   copy.dpCount = dpCount;
   copy.queueCount = Number.isSafeInteger(session.queueCount)
     ? session.queueCount
