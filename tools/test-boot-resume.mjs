@@ -277,6 +277,7 @@ async function main() {
   await api.boot();
 
   let state = api.getState();
+  console.log('BOOT DIAGNOSTICS:', { logs, session: state.session, configCompatible: state.configCompatible, sessionInvalid: state.sessionInvalid });
 
   assert.equal(state.dbReady, true);
   assert.equal(state.sessionInvalid, false);
