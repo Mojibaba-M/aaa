@@ -132,7 +132,7 @@ async function startChrome(chrome, port) {
       `--remote-debugging-port=${port}`,
       'about:blank'
     ],
-    { stdio: 'ignore' }
+    { stdio: 'ignore', detached: process.platform !== 'win32' }
   );
 
   child.on('error', () => {});
@@ -151,19 +151,27 @@ async function startChrome(chrome, port) {
 }
 
 async function stopChrome(child) {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
 
-  child.kill('SIGTERM');
+  const exited = new Promise(resolveExit =>
+    child.once('exit', resolveExit)
+  );
+  const signalGroup = name => {
+    if (process.platform !== 'win32' && child.pid) {
+      try { process.kill(-child.pid, name); return; } catch {}
+    }
+    try { child.kill(name); } catch {}
+  };
 
-  await Promise.race([
-    new Promise(resolveExit =>
-      child.once('exit', resolveExit)
-    ),
-    delay(2500)
+  signalGroup('SIGTERM');
+  const graceful = await Promise.race([
+    exited.then(() => true),
+    delay(2500).then(() => false)
   ]);
 
-  if (child.exitCode === null) {
-    child.kill('SIGKILL');
+  if (!graceful) {
+    signalGroup('SIGKILL');
+    await Promise.race([exited, delay(5000)]);
   }
 }
 
@@ -831,11 +839,14 @@ if (!chrome) {
 
   server.close();
 
+  await delay(500);
   rmSync(
     PROFILE,
     {
       recursive: true,
-      force: true
+      force: true,
+      maxRetries: 20,
+      retryDelay: 250
     }
   );
 
