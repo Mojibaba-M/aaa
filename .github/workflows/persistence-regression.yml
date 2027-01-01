@@ -1,25 +1,40 @@
 name: Persistence regression
+
 on:
   pull_request:
     paths:
       - 'web/app.js'
       - 'tools/test-app-persistence.mjs'
       - '.github/workflows/persistence-regression.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/app.js'
+      - 'tools/test-app-persistence.mjs'
+      - '.github/workflows/persistence-regression.yml'
+
+permissions:
+  contents: read
+
 jobs:
   app-persistence:
     runs-on: ubuntu-latest
     steps:
-      - name: Download source files through GitHub raw
+      - name: Download exact source archive
         env:
-          SOURCE_REF: ${{ github.event.pull_request.head.ref }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          mkdir -p web tools
-          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/web/app.js" -o web/app.js
-          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/tools/test-app-persistence.mjs" -o tools/test-app-persistence.mjs
+          mkdir -p "$RUNNER_TEMP/puzzle140-source"
+          curl --fail --location --silent --show-error "https://codeload.github.com/Mojibaba-M/aaa/zip/${SOURCE_SHA}" -o "$RUNNER_TEMP/puzzle140-source.zip"
+          unzip -q "$RUNNER_TEMP/puzzle140-source.zip" -d "$RUNNER_TEMP/puzzle140-source"
+          SOURCE_DIR="$(find "$RUNNER_TEMP/puzzle140-source" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "$SOURCE_DIR"
+          echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Check test syntax
-        run: node --check tools/test-app-persistence.mjs
+        run: node --check "$SOURCE_DIR/tools/test-app-persistence.mjs"
       - name: Run durable queue persistence regression
-        run: node tools/test-app-persistence.mjs
+        run: node "$SOURCE_DIR/tools/test-app-persistence.mjs"
