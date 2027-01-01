@@ -56,4 +56,35 @@ jobs:
           node tools/test-real-worker-app-pipeline.mjs
           node tools/test-local-resolver.mjs
           node tools/test-local-resolver-integration.mjs
-          node tools/test-local-resolver-store.mjs
+
+  windows-surface:
+    runs-on: windows-latest
+    steps:
+      - name: Download repository archive
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.ref }}
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'puzzle140-source.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'puzzle140-source'
+          Invoke-WebRequest -Uri "https://codeload.github.com/Mojibaba-M/aaa/zip/refs/heads/$env:SOURCE_REF" -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
+          $root = Get-ChildItem -LiteralPath $destination -Directory | Select-Object -First 1
+          if (-not $root) { throw 'Repository archive did not contain a source directory.' }
+          "PROJECT_ROOT=$($root.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+      - name: Install locked Worker dependencies
+        shell: pwsh
+        run: npm ci --prefix "$env:PROJECT_ROOT\worker"
+      - name: Run real Chromium resolver-store test
+        shell: pwsh
+        run: |
+          Set-Location "$env:PROJECT_ROOT"
+          node .\tools\test-local-resolver-store.mjs
+      - name: Run Windows Worker, D1 and browser lifecycle validation
+        shell: pwsh
+        run: |
+          Set-Location "$env:PROJECT_ROOT"
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\run-surface-validation.ps1
