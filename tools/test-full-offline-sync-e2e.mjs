@@ -272,7 +272,7 @@ try {
   console.log('PASS: Actual app booted; configuration came from the locally hosted actual Worker.');
 
   console.log('3. Running actual Kangaroo Worker and persisting a mathematically valid DP + Snapshot...');
-  const initial = await cdp.eval(sid, `window.runOfflineIntegrationTest().then(x => ({ herdId:x.herdId, jumps:x.totalJumps, dpCount:x.dpCount, pending:x.pending.length, snapshot:x.snapshot?.jumped }))`);
+  const initial = await cdp.eval(sid, `window.runOfflineIntegrationTest().then(x => ({ herdId:x.herdId, jumps:x.totalJumps, dpCount:x.dpCount, pending:x.pendingCount, snapshot:x.snapshot?.jumped }))`);
   assert.equal(initial.herdId, TEST_HERD_ID); assert.equal(initial.pending, 1); assert.ok(initial.snapshot);
   const persisted = await cdp.eval(sid, `window.readOfflineTestSyncState()`);
   assert.equal(persisted.pending, 1); assert.ok(persisted.snapshot);
