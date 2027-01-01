@@ -1143,7 +1143,7 @@ if (session) {
           !Number.isInteger(dp.yParity) || ![0, 1].includes(dp.yParity) ||
           !Number.isSafeInteger(dp.herdId) || dp.herdId < 0 ||
           typeof dp.tame !== 'boolean' || !Number.isSafeInteger(dp.index) ||
-          dp.index < 0 || dp.index >= cfg.herdSize ||
+          dp.index < 0 || (Number.isSafeInteger(cfg?.herdSize) && dp.index >= cfg.herdSize) ||
           typeof dp.dist !== 'string' || !/^\d{1,60}$/.test(dp.dist)) {
         throw new Error('Invalid durable DP at queue index ' + i);
       }
