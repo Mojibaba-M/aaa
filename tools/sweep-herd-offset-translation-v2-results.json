@@ -1,0 +1,289 @@
+{
+  "settings": {
+    "bits": 32,
+    "herdSize": 8,
+    "herdCount": 4,
+    "dpBits": 8,
+    "maxRounds": 1500,
+    "trials": 9,
+    "masterSeed": "puzzle140-herd-offset-translation-v2-20261225",
+    "herdIdBases": [
+      0,
+      4,
+      8
+    ],
+    "note": "Balanced run order: each cohort appears in each execution position exactly three times."
+  },
+  "results": [
+    {
+      "trial": 1,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 136256,
+      "dps": 525,
+      "rounds": 533,
+      "seconds": 12.774316200000001,
+      "orderPosition": 1
+    },
+    {
+      "trial": 1,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 106304,
+      "dps": 429,
+      "rounds": 416,
+      "seconds": 9.147469899999999,
+      "orderPosition": 2
+    },
+    {
+      "trial": 1,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 202368,
+      "dps": 762,
+      "rounds": 791,
+      "seconds": 16.701641199999997,
+      "orderPosition": 3
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 36736,
+      "dps": 136,
+      "rounds": 144,
+      "seconds": 3.461674800000001,
+      "orderPosition": 1
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 102400,
+      "dps": 374,
+      "rounds": 400,
+      "seconds": 8.777076000000001,
+      "orderPosition": 2
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 42944,
+      "dps": 177,
+      "rounds": 168,
+      "seconds": 3.4302825999999915,
+      "orderPosition": 3
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 116608,
+      "dps": 445,
+      "rounds": 456,
+      "seconds": 9.126798200000005,
+      "orderPosition": 1
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 59904,
+      "dps": 246,
+      "rounds": 234,
+      "seconds": 4.738891300000003,
+      "orderPosition": 2
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 27712,
+      "dps": 115,
+      "rounds": 109,
+      "seconds": 2.2216210999999895,
+      "orderPosition": 3
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 107648,
+      "dps": 450,
+      "rounds": 421,
+      "seconds": 9.110244000000007,
+      "orderPosition": 1
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 97088,
+      "dps": 374,
+      "rounds": 380,
+      "seconds": 7.9386694000000135,
+      "orderPosition": 2
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 141760,
+      "dps": 517,
+      "rounds": 554,
+      "seconds": 11.684172900000005,
+      "orderPosition": 3
+    },
+    {
+      "trial": 5,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 176320,
+      "dps": 623,
+      "rounds": 689,
+      "seconds": 14.326945299999991,
+      "orderPosition": 1
+    },
+    {
+      "trial": 5,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 129792,
+      "dps": 513,
+      "rounds": 507,
+      "seconds": 9.665369999999996,
+      "orderPosition": 2
+    },
+    {
+      "trial": 5,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 87360,
+      "dps": 346,
+      "rounds": 342,
+      "seconds": 13.34782950000002,
+      "orderPosition": 3
+    },
+    {
+      "trial": 6,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 135872,
+      "dps": 527,
+      "rounds": 531,
+      "seconds": 26.412339399999997,
+      "orderPosition": 1
+    },
+    {
+      "trial": 6,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 197824,
+      "dps": 763,
+      "rounds": 773,
+      "seconds": 38.46640359999999,
+      "orderPosition": 2
+    },
+    {
+      "trial": 6,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 121344,
+      "dps": 473,
+      "rounds": 474,
+      "seconds": 23.530193799999978,
+      "orderPosition": 3
+    },
+    {
+      "trial": 7,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 103488,
+      "dps": 382,
+      "rounds": 405,
+      "seconds": 20.032613899999998,
+      "orderPosition": 1
+    },
+    {
+      "trial": 7,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 134720,
+      "dps": 510,
+      "rounds": 527,
+      "seconds": 26.19390300000005,
+      "orderPosition": 2
+    },
+    {
+      "trial": 7,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 105280,
+      "dps": 407,
+      "rounds": 412,
+      "seconds": 20.455864699999978,
+      "orderPosition": 3
+    },
+    {
+      "trial": 8,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 94784,
+      "dps": 367,
+      "rounds": 371,
+      "seconds": 18.6152966,
+      "orderPosition": 1
+    },
+    {
+      "trial": 8,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 158144,
+      "dps": 623,
+      "rounds": 618,
+      "seconds": 30.696224600000015,
+      "orderPosition": 2
+    },
+    {
+      "trial": 8,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 80960,
+      "dps": 291,
+      "rounds": 317,
+      "seconds": 17.920393700000016,
+      "orderPosition": 3
+    },
+    {
+      "trial": 9,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 89472,
+      "dps": 361,
+      "rounds": 350,
+      "seconds": 22.631743399999976,
+      "orderPosition": 1
+    },
+    {
+      "trial": 9,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 77184,
+      "dps": 305,
+      "rounds": 302,
+      "seconds": 18.578639199999976,
+      "orderPosition": 2
+    },
+    {
+      "trial": 9,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 88896,
+      "dps": 341,
+      "rounds": 348,
+      "seconds": 20.883133799999953,
+      "orderPosition": 3
+    }
+  ]
+}

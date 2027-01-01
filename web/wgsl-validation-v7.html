@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle140 WebGPU Validation V7</title>
+<style>
+:root { color-scheme: dark; font: 16px/1.55 system-ui, Segoe UI, sans-serif; background:#10151d; color:#e7edf5; }
+body { margin:0; padding:22px; }
+main { max-width:1100px; margin:auto; }
+h1 { font-size:1.55rem; margin:0 0 8px; }
+p { color:#b9c5d3; }
+button { padding:11px 18px; border:0; border-radius:8px; background:#3277c8; color:white; font-weight:700; font-size:1rem; cursor:pointer; }
+button:disabled { opacity:.55; cursor:wait; }
+.status { margin:14px 0; padding:12px 14px; border:1px solid #344357; border-radius:9px; background:#172130; }
+pre { direction:ltr; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; background:#090e15; border:1px solid #263446; border-radius:9px; padding:14px; min-height:260px; font:13px/1.5 Consolas, monospace; }
+.small { font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Puzzle140 WebGPU Validation V7</h1>
+<p>آزمایش مستقل با پارامترهای واقعی Puzzle140، Herd کامل ۱۰۲۴تایی، مقایسه CPU/GPU، بررسی فاصله ۱۹۲ بیتی و آزمون مسیر جایگزین انتخاب پرش. موتور اصلی و اطلاعات مرورگر تغییر نمی‌کنند.</p>
+<div class="status" id="status">آماده اجرا. سرور محلی باید روشن باشد و WebGPU در مرورگر در دسترس باشد.</div>
+<button id="run">اجرای اعتبارسنجی پیشرفته GPU</button>
+<p class="small">آزمایش از Target Public Key، A، W، SPACING، MEAN_JUMP و JUMP_SEED واقعی پروژه استفاده می‌کند. DP_BITS در تست به ۸ تغییر می‌کند تا تطبیق DPها در زمان کوتاه قابل بررسی باشد؛ هیچ DP ارسال نمی‌شود.</p>
+<pre id="log">گزارش هنوز تولید نشده است.</pre>
+</main>
+<script type="module">
+import { Kangaroo, buildJumpTable } from './engine/kangaroo.js';
+import * as EC from './engine/ec.js';
+import { A, W, SPACING, MEAN_JUMP, JUMP_SEED, TARGET_PUBKEY, HERD_SIZE } from './engine/params.js';
+const $ = id => document.getElementById(id);
+const logLines = [];
+function log(v='') { logLines.push(typeof v === 'string' ? v : JSON.stringify(v, null, 2)); $('log').textContent = logLines.join('\n'); }
+function setStatus(v) { $('status').textContent = v; }
+function hexFromLimbs(words) { let s=''; for(let i=7;i>=0;i--) s += (words[i]>>>0).toString(16).padStart(8,'0'); return s; }
+function bigintToWords(n,count) { const a=new Uint32Array(count); let v=BigInt(n); for(let i=0;i<count;i++){a[i]=Number(v&0xffffffffn);v>>=32n;} if(v!==0n) throw new Error('Integer does not fit buffer'); return a; }
+function packPoints(points) { const a=new Uint32Array(points.length*16); points.forEach((p,i)=>{a.set(p.x,i*16);a.set(p.y,i*16+8);}); return a; }
+function packDistances(values) { const a=new Uint32Array(values.length*6); values.forEach((v,i)=>a.set(bigintToWords(v,6),i*6)); return a; }
+function unpack192(words,off) { let n=0n; for(let i=5;i>=0;i--) n=(n<<32n)|BigInt(words[off+i]>>>0); return n; }
+function cpuDpKey(dp) { return `${dp.index}|${dp.x}|${dp.dist.toString()}|${dp.yParity}`; }
+function gpuDpKey(words,off) { return `${words[off+14]}|${hexFromLimbs(words.subarray(off,off+8))}|${unpack192(words,off+8)}|${words[off+15]}`; }
+function makeBuffer(device,data,usage) { return device.createBuffer({size:Math.max(4,data.byteLength),usage:usage|GPUBufferUsage.COPY_DST}); }
+async function readBuffer(device,source,size) { const b=device.createBuffer({size:Math.max(4,size),usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}); const e=device.createCommandEncoder(); e.copyBufferToBuffer(source,0,b,0,Math.max(4,size)); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); const copy=b.getMappedRange().slice(0,size); b.unmap(); b.destroy(); return copy; }
+async function compileShader(device,label,source) {
+  const module=device.createShaderModule({label,code:source});
+  const info=await module.getCompilationInfo();
+  const errors=info.messages.filter(m=>m.type==='error');
+  log(`${label}: ${errors.length} error(s), ${info.messages.filter(m=>m.type==='warning').length} warning(s)`);
+  for(const m of info.messages) if(m.type!=='info') log(`  ${m.type} line ${m.lineNum}:${m.linePos} ${m.message}`);
+  if(errors.length) return {ok:false,module};
+  device.pushErrorScope('validation');
+  let pipeline=null;
+  try { pipeline=device.createComputePipeline({label:`${label} pipeline`,layout:'auto',compute:{module,entryPoint:'main'}}); }
+  catch(e) { log(`${label} pipeline creation: ${e.message}`); }
+  const scopeError=await device.popErrorScope();
+  if(scopeError) log(`${label} pipeline validation: ${scopeError.message}`);
+  return {ok:!!pipeline&&!scopeError,module,pipeline};
+}
+function makeBindings(device,pipeline,pointsData,distData,jumpPointsData,jumpSizesData,dpOutData,dpCountData,paramsData) {
+  const pointsB=makeBuffer(device,pointsData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const distB=makeBuffer(device,distData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const jumpPointsB=makeBuffer(device,jumpPointsData,GPUBufferUsage.STORAGE);
+  const jumpSizesB=makeBuffer(device,jumpSizesData,GPUBufferUsage.STORAGE);
+  const dpOutB=makeBuffer(device,dpOutData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const dpCountB=makeBuffer(device,dpCountData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const paramsB=makeBuffer(device,paramsData,GPUBufferUsage.UNIFORM);
+  for(const [b,d] of [[pointsB,pointsData],[distB,distData],[jumpPointsB,jumpPointsData],[jumpSizesB,jumpSizesData],[dpOutB,dpOutData],[dpCountB,dpCountData],[paramsB,paramsData]]) device.queue.writeBuffer(b,0,d);
+  const bg=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+    {binding:0,resource:{buffer:pointsB}},{binding:1,resource:{buffer:distB}},
+    {binding:2,resource:{buffer:jumpPointsB}},{binding:3,resource:{buffer:jumpSizesB}},
+    {binding:4,resource:{buffer:dpOutB}},{binding:5,resource:{buffer:dpCountB}},
+    {binding:6,resource:{buffer:paramsB}}
+  ]});
+  return {bg,buffers:[pointsB,distB,jumpPointsB,jumpSizesB,dpOutB,dpCountB,paramsB],pointsB,distB,dpOutB,dpCountB,pointsData,distData,dpOutData};
+}
+async function dispatchAndRead(device,pipeline,cfg,jumps,initial,rounds,dpBits,maxDps) {
+  const pointsData=packPoints(initial.points), distData=packDistances(initial.dist);
+  const jumpPointsData=packPoints(jumps.points), jumpSizesData=packDistances(jumps.sizes);
+  const paramsData=new Uint32Array([dpBits,rounds,cfg.herdSize,maxDps]);
+  const dpOutData=new Uint32Array(maxDps*16), dpCountData=new Uint32Array([0]);
+  const state=makeBindings(device,pipeline,pointsData,distData,jumpPointsData,jumpSizesData,dpOutData,dpCountData,paramsData);
+  const workgroups=Math.ceil(cfg.herdSize/(16*64));
+  const enc=device.createCommandEncoder(), pass=enc.beginComputePass();
+  pass.setPipeline(pipeline); pass.setBindGroup(0,state.bg); pass.dispatchWorkgroups(workgroups); pass.end();
+  const t0=performance.now();
+  device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone();
+  const gpuComputeMs=performance.now()-t0;
+  const [pRaw,dRaw,dpRaw,countRaw]=await Promise.all([
+    readBuffer(device,state.pointsB,pointsData.byteLength),readBuffer(device,state.distB,distData.byteLength),
+    readBuffer(device,state.dpOutB,dpOutData.byteLength),readBuffer(device,state.dpCountB,4)
+  ]);
+  const result={points:new Uint32Array(pRaw),dist:new Uint32Array(dRaw),dpWords:new Uint32Array(dpRaw),dpCount:new Uint32Array(countRaw)[0],gpuComputeMs,workgroups};
+  for(const b of state.buffers) b.destroy();
+  if(result.dpCount>maxDps) throw new Error(`DP output overflow ${result.dpCount}/${maxDps}`);
+  return result;
+}
+function compareState(cpu,gpu,cfg,rounds) {
+  let pointMismatches=0,distMismatches=0,firstMismatch=null;
+  for(let i=0;i<cfg.herdSize;i++) {
+    for(let limb=0;limb<16;limb++) {
+      const expected=limb<8?cpu.points[i].x[limb]:cpu.points[i].y[limb-8];
+      const actual=gpu.points[i*16+limb];
+      if((expected>>>0)!==(actual>>>0)){pointMismatches++;if(!firstMismatch)firstMismatch={kind:'point',kangaroo:i,limb,expected:expected>>>0,actual:actual>>>0};}
+    }
+    const expectedDist=cpu.dist[i], actualDist=unpack192(gpu.dist,i*6);
+    if(expectedDist!==actualDist){distMismatches++;if(!firstMismatch)firstMismatch={kind:'distance',kangaroo:i,expected:expectedDist.toString(),actual:actualDist.toString()};}
+  }
+  const cpuDps=cpu._validationDps.map(cpuDpKey).sort();
+  const gpuDps=[]; for(let i=0;i<gpu.dpCount;i++) gpuDps.push(gpuDpKey(gpu.dpWords,i*16)); gpuDps.sort();
+  const dpMismatch=cpuDps.length!==gpuDps.length||cpuDps.some((v,i)=>v!==gpuDps[i]);
+  return {kangaroos:cfg.herdSize,rounds,gpuWorkgroups:gpu.workgroups,cpuDpCount:cpuDps.length,gpuDpCount:gpu.dpCount,pointMismatches,distMismatches,dpMismatch,firstMismatch,pass:pointMismatches===0&&distMismatches===0&&!dpMismatch,gpuComputeMs:Number(gpu.gpuComputeMs.toFixed(3)),cpuStepMs:Number(cpu._validationCpuMs.toFixed(3)),gpuJumpsPerSecond:Math.round(cfg.herdSize*rounds/(gpu.gpuComputeMs/1000)),cpuJumpsPerSecond:Math.round(cfg.herdSize*rounds/(cpu._validationCpuMs/1000))};
+}
+async function runCase(device,pipeline,jumps,Q,caseDef) {
+  const cfg={A,W,Q,dpBits:caseDef.dpBits,herdSize:caseDef.kangaroos,herdId:caseDef.herdId,jumps,spacing:SPACING};
+  const cpu=new Kangaroo(cfg), initial=new Kangaroo(cfg);
+  if(caseDef.distanceSeed!==undefined) {
+    for(let i=0;i<cfg.herdSize;i++) { cpu.dist[i]=caseDef.distanceSeed; initial.dist[i]=caseDef.distanceSeed; }
+  }
+  const t0=performance.now();
+  cpu._validationDps=cpu.step(caseDef.rounds);
+  cpu._validationCpuMs=performance.now()-t0;
+  const gpu=await dispatchAndRead(device,pipeline,cfg,jumps,initial,caseDef.rounds,caseDef.dpBits,caseDef.maxDps||8192);
+  const result=compareState(cpu,gpu,cfg,caseDef.rounds);
+  result.name=caseDef.name; result.herdId=caseDef.herdId;
+  if(caseDef.distanceSeed!==undefined) result.distanceCrossed128Bits=cpu.dist.some(d=>d>(1n<<128n));
+  return result;
+}
+async function runFallbackEdge(device,originalPipeline,candidatePipeline,baseJumps,Q) {
+  const kangaroos=32, rounds=1, herdId=0, dpBits=256, cfg={A,W,Q,dpBits,herdSize:kangaroos,herdId,jumps:baseJumps,spacing:SPACING};
+  const initialProbe=new Kangaroo(cfg);
+  const first=(initialProbe.points[0].x[1]>>>0)&31, next=(first+1)&31;
+  const forcedPoints=baseJumps.points.map(p=>({x:Uint32Array.from(p.x),y:Uint32Array.from(p.y),inf:false}));
+  const forced={x:Uint32Array.from(initialProbe.points[0].x),y:Uint32Array.from(initialProbe.points[0].y),inf:false};
+  forcedPoints[first]=forced; forcedPoints[next]={x:Uint32Array.from(forced.x),y:Uint32Array.from(forced.y),inf:false};
+  const edgeJumps={sizes:baseJumps.sizes,points:forcedPoints};
+  const edgeCfg={...cfg,jumps:edgeJumps};
+  const cpu=new Kangaroo(edgeCfg); cpu._validationDps=cpu.step(rounds);
+  const initial=new Kangaroo(edgeCfg);
+  const originalGpu=await dispatchAndRead(device,originalPipeline,edgeCfg,edgeJumps,initial,rounds,dpBits,64);
+  const candidateInitial=new Kangaroo(edgeCfg);
+  const candidateGpu=await dispatchAndRead(device,candidatePipeline,edgeCfg,edgeJumps,candidateInitial,rounds,dpBits,64);
+  const originalCompared=compareState(cpu,originalGpu,edgeCfg,rounds);
+  const candidateCompared=compareState(cpu,candidateGpu,edgeCfg,rounds);
+  return {name:'injected-two-consecutive-zero-denominators',forcedJumpIndices:[first,next],originalShaderMatchesCpu:originalCompared.pass,originalPointMismatches:originalCompared.pointMismatches,originalDistanceMismatches:originalCompared.distMismatches,candidateShaderMatchesCpu:candidateCompared.pass,candidatePointMismatches:candidateCompared.pointMismatches,candidateDistanceMismatches:candidateCompared.distMismatches,note:'Synthetic edge fixture only: two jump points are deliberately assigned the current point X to exercise the full cyclic fallback scan. This is not a production jump table.'};
+}
+$('run').addEventListener('click',async()=>{
+  $('run').disabled=true; logLines.length=0; $('log').textContent='';
+  let device;
+  try {
+    if(!window.isSecureContext) throw new Error('صفحه باید از localhost باز شود.');
+    if(!navigator.gpu) throw new Error('navigator.gpu در این مرورگر/پروفایل در دسترس نیست.');
+    if(HERD_SIZE!==1024) throw new Error(`Unexpected production HERD_SIZE=${HERD_SIZE}`);
+    setStatus('در حال درخواست GPU adapter ...');
+    const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+    if(!adapter) throw new Error('هیچ WebGPU adapter پیدا نشد.');
+    const inf=adapter.info||{};
+    log({adapter:{vendor:inf.vendor||'unknown',architecture:inf.architecture||'unknown',device:inf.device||'unknown',description:inf.description||'unknown'},limits:{maxBufferSize:adapter.limits.maxBufferSize,maxStorageBufferBindingSize:adapter.limits.maxStorageBufferBindingSize,maxComputeWorkgroupsPerDimension:adapter.limits.maxComputeWorkgroupsPerDimension,maxComputeInvocationsPerWorkgroup:adapter.limits.maxComputeInvocationsPerWorkgroup}});
+    device=await adapter.requestDevice();
+    const [originalResponse,candidateResponse]=await Promise.all([fetch('./engine/kangaroo.wgsl',{cache:'no-store'}),fetch('./engine/kangaroo.validation-v7.wgsl',{cache:'no-store'})]);
+    if(!originalResponse.ok||!candidateResponse.ok) throw new Error(`Shader fetch failed: original=${originalResponse.status}, candidate=${candidateResponse.status}`);
+    setStatus('در حال کامپایل Shader اصلی و نسخه V7 ...');
+    const original=await compileShader(device,'original kangaroo.wgsl',await originalResponse.text());
+    const candidate=await compileShader(device,'candidate kangaroo.validation-v7.wgsl',await candidateResponse.text());
+    if(!original.ok||!candidate.ok) throw new Error('هر دو Shader باید هم کامپایل و هم pipeline validation را پاس کنند.');
+    setStatus('در حال ساخت جدول پرش واقعی و خواندن کلید عمومی هدف ...');
+    const Q=EC.fromCompressed(TARGET_PUBKEY);
+    const jumps=await buildJumpTable(JUMP_SEED,MEAN_JUMP);
+    const cases=[
+      {name:'production-params-full-herd-1024-h0',kangaroos:1024,rounds:64,dpBits:8,herdId:0,maxDps:8192},
+      {name:'production-params-full-herd-1024-h8',kangaroos:1024,rounds:64,dpBits:8,herdId:8,maxDps:8192},
+      {name:'192-bit-distance-carry-boundary',kangaroos:32,rounds:32,dpBits:8,herdId:0,distanceSeed:(1n<<128n)-1n,maxDps:2048}
+    ];
+    const results=[];
+    for(const c of cases) { setStatus(`CPU/GPU parity: ${c.name} ...`); const r=await runCase(device,candidate.pipeline,jumps,Q,c); results.push(r); log(r); if(!r.pass) throw new Error(`CPU/GPU mismatch in ${c.name}`); }
+    setStatus('در حال آزمایش مسیر جایگزین انتخاب پرش با دو مخرج صفر متوالی ...');
+    const fallback=await runFallbackEdge(device,original.pipeline,candidate.pipeline,jumps,Q); log(fallback);
+    if(!fallback.candidateShaderMatchesCpu) throw new Error('Candidate fallback edge test failed.');
+    const report={final:'PASS',productionParametersUsed:{A:A.toString(),W:W.toString(),SPACING:SPACING.toString(),MEAN_JUMP:MEAN_JUMP.toString(),JUMP_SEED,TARGET_PUBKEY,HERD_SIZE},dispatch:'ceil(kangaroos / (BATCH 16 * workgroup_size 64))',candidateParity:results.every(x=>x.pass),distance192BitCarry:results.find(x=>x.name==='192-bit-distance-carry-boundary')?.distanceCrossed128Bits===true,fallbackEdgeCandidatePass:fallback.candidateShaderMatchesCpu,originalFallbackMismatchObserved:!fallback.originalShaderMatchesCpu,productionFilesChanged:false,apiUsed:false};
+    log(report); setStatus('موفق: تطابق CPU/GPU با پارامترهای واقعی، Herd کامل و تست carry/edge تأیید شد. هنوز به موتور اصلی متصل نشده است.');
+  } catch(e) { log({error:e.message,stack:e.stack}); setStatus(`خطا: ${e.message}`); }
+  finally { if(device) device.destroy(); $('run').disabled=false; }
+});
+</script>
+</body>
+</html>

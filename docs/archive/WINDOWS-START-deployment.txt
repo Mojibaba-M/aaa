@@ -1,0 +1,69 @@
+puzzle140.com  —  Loslegen unter Windows
+========================================
+
+VORAUSSETZUNG: Node.js
+----------------------
+Falls noch nicht installiert: https://nodejs.org  -> die grosse gruene "LTS"-Schaltflaeche,
+Installer durchklicken, alles auf Standard lassen. Danach PowerShell neu oeffnen.
+
+Pruefen: PowerShell oeffnen und eintippen
+    node --version
+Kommt eine Versionsnummer (z.B. v22.x.x), ist alles gut.
+
+
+VARIANTE A — das Skript (empfohlen)
+-----------------------------------
+1. Im Explorer in den entpackten Ordner "puzzle140" gehen
+   (der Ordner, in dem diese Datei liegt).
+2. Oben in die Adressleiste klicken, das Wort  powershell  eintippen, Enter.
+   Es oeffnet sich ein blaues Fenster, das schon im richtigen Ordner steht.
+3. Eintippen:
+       .\deploy.ps1
+
+   Falls Windows blockt ("Ausfuehrungsrichtlinie"), einmalig dies eingeben:
+       Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   und dann nochmal  .\deploy.ps1
+
+
+VARIANTE B — von Hand, Befehl fuer Befehl
+-----------------------------------------
+Gleiches PowerShell-Fenster wie oben, dann nacheinander:
+
+    npx wrangler login
+        -> Browser oeffnet sich, auf "Allow" klicken
+
+    cd worker
+    npm install
+    npx wrangler d1 create puzzle140
+
+        -> In der Ausgabe steht eine Zeile wie:
+               database_id = "abc12345-1234-1234-1234-123456789abc"
+           Diesen Wert kopieren.
+           worker\wrangler.toml im Editor oeffnen und
+           PUT-YOUR-D1-ID-HERE  durch den Wert ersetzen. Speichern.
+
+    npx wrangler d1 execute puzzle140 --remote --file=schema.sql
+    npx wrangler deploy
+    cd ..
+    npx wrangler pages deploy web --project-name=puzzle140
+
+
+DANACH IM CLOUDFLARE-DASHBOARD (vier Punkte)
+--------------------------------------------
+1. dash.cloudflare.com -> Add a domain -> puzzle140.com
+   Cloudflare nennt zwei Nameserver. Die bei Porkbun eintragen:
+   porkbun.com -> Domain Management -> puzzle140.com -> NS / Nameservers
+
+2. Workers & Pages -> puzzle140 -> Custom domains -> puzzle140.com
+
+3. Workers & Pages -> puzzle140-api -> Settings -> Domains & Routes
+   Route:  puzzle140.com/api/*
+
+4. Security -> WAF -> Rate limiting rules
+   Pfad /api/* auf ca. 30 Requests pro Minute pro IP.
+   NICHT ueberspringen, bevor die Seite oeffentlich beworben wird.
+
+
+WENN ETWAS SCHIEFGEHT
+---------------------
+Die komplette rote Fehlermeldung kopieren und schicken. Das laesst sich hier nachstellen.

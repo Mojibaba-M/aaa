@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Puzzle140 GPU diagnostic r3</title>
+<style>
+body{font:14px ui-monospace,Consolas,monospace;background:#111827;color:#e5e7eb;padding:20px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#030712;padding:16px;border-radius:8px}
+</style>
+</head>
+<body>
+<h2>Puzzle140 GPU diagnostic r3</h2>
+<pre id="out">Initializing diagnostic…</pre>
+<script type="module">
+const out=document.querySelector('#out');
+const report={result:'STARTING',adapter:null,shaderErrors:0,inputUpload:null,validationError:null,uncaptured:[],deviceLost:null};
+function show(){out.textContent=JSON.stringify(report,null,2)}
+function fail(e){report.result='ERROR';report.error=String(e?.stack||e);show()}
+try{
+  if(!navigator.gpu)throw Error('navigator.gpu unavailable');
+  const adapter=await navigator.gpu.requestAdapter();
+  if(!adapter)throw Error('No WebGPU adapter returned');
+  const info=adapter.info||{};
+  report.adapter={vendor:info.vendor||'',architecture:info.architecture||'',device:info.device||'',description:info.description||''};
+  const device=await adapter.requestDevice();
+  device.addEventListener('uncapturederror',e=>{report.uncaptured.push(String(e.error?.message||e.error||e));show()});
+  device.lost.then(x=>{report.deviceLost={reason:String(x.reason),message:x.message||''};show()});
+  const base='/web/engine/';
+  const [wgsl,P,EC,K]=await Promise.all([
+    fetch(base+'kangaroo.wgsl').then(r=>{if(!r.ok)throw Error('WGSL HTTP '+r.status);return r.text()}),
+    import(base+'params.js'),import(base+'ec.js'),import(base+'kangaroo.js')
+  ]);
+  const {A,W,TARGET_PUBKEY,SPACING,MEAN_JUMP,JUMP_SEED}=P;
+  const {Kangaroo,buildJumpTable}=K;
+  const Q=EC.fromCompressed(TARGET_PUBKEY);
+  if(EC.compressed(Q).toLowerCase()!==TARGET_PUBKEY.toLowerCase())throw Error('Target pubkey round-trip validation failed');
+  const n=16,herdId=0,dpBits=1;
+  const jumps=await buildJumpTable(JUMP_SEED,MEAN_JUMP);
+  if(!jumps?.points||!jumps?.sizes)throw Error('Jump table missing points or sizes');
+  const cpu=new Kangaroo({A,W,Q,dpBits,herdSize:n,herdId,spacing:SPACING,jumps});
+  const initialPoints=cpu.points.map(p=>({x:new Uint32Array(p.x),y:new Uint32Array(p.y)}));
+  const initialDistances=cpu.dist.map(d=>BigInt(d));
+  const cpuDps=cpu.step(1);
+  const expectedPoints=cpu.points;
+  const expectedDistances=cpu.dist;
+  const packPoints=points=>{
+    const a=new Uint32Array(points.length*16);
+    points.forEach((p,i)=>{a.set(p.x,i*16);a.set(p.y,i*16+8)});
+    return a;
+  };
+  const bigintToLimbs=(value,count=6)=>{
+    let v=BigInt(value); const a=new Uint32Array(count);
+    for(let i=0;i<count;i++){a[i]=Number(v&0xffffffffn);v>>=32n;}
+    if(v!==0n)throw Error('Distance exceeds GPU limb capacity');
+    return a;
+  };
+  const limbsToBigint=(a)=>{
+    let v=0n; for(let i=a.length-1;i>=0;i--)v=(v<<32n)|BigInt(a[i]); return v;
+  };
+  const packDistances=ds=>{
+    const a=new Uint32Array(ds.length*6);
+    ds.forEach((d,i)=>a.set(bigintToLimbs(d,6),i*6));
+    return a;
+  };
+  const p0=packPoints(initialPoints),d0=packDistances(initialDistances);
+  const jp=packPoints(jumps.points),js=packDistances(jumps.sizes);
+  const U=GPUBufferUsage;
+  function makeStorage(data){
+    const b=device.createBuffer({size:Math.max(4,Math.ceil(data.byteLength/4)*4),usage:U.STORAGE|U.COPY_SRC|U.COPY_DST});
+    device.queue.writeBuffer(b,0,data);return b;
+  }
+  async function readBack(buffer,bytes){
+    const staging=device.createBuffer({size:bytes,usage:U.COPY_DST|GPUBufferUsage.MAP_READ});
+    const enc=device.createCommandEncoder();enc.copyBufferToBuffer(buffer,0,staging,0,bytes);device.queue.submit([enc.finish()]);
+    await staging.mapAsync(GPUMapMode.READ);const copy=staging.getMappedRange().slice(0);staging.unmap();staging.destroy();return copy;
+  }
+  const pb=makeStorage(p0),db=makeStorage(d0),jpb=makeStorage(jp),jsb=makeStorage(js);
+  const pc=makeStorage(new Uint32Array([0]));
+  const dp=makeStorage(new Uint32Array(n*16));
+  const params=device.createBuffer({size:16,usage:U.UNIFORM|U.COPY_DST});
+  device.queue.writeBuffer(params,0,new Uint32Array([1,1,n,n]));
+  const checks=[];
+  for(const [name,b,data] of [['points',pb,p0],['distances',db,d0],['jumpPoints',jpb,jp],['jumpSizes',jsb,js]]){
+    const got=new Uint8Array(await readBack(b,data.byteLength));
+    const want=new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+    let at=-1;for(let i=0;i<want.length;i++)if(got[i]!==want[i]){at=i;break}
+    checks.push({name,bytes:want.length,match:at<0,firstMismatchByte:at});
+  }
+  report.inputUpload=checks;
+  if(checks.some(x=>!x.match)){report.result='INPUT_UPLOAD_MISMATCH';show();throw Error('Input upload mismatch');}
+  const module=device.createShaderModule({code:wgsl});
+  const ci=await module.getCompilationInfo();
+  report.shaderErrors=ci.messages.filter(m=>m.type==='error').length;
+  report.shaderMessages=ci.messages.filter(m=>m.type!=='info').map(m=>({type:m.type,lineNum:m.lineNum,message:m.message}));
+  const pipeline=device.createComputePipeline({layout:'auto',compute:{module,entryPoint:'main'}});
+  const bg=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+    {binding:0,resource:{buffer:pb}},{binding:1,resource:{buffer:db}},
+    {binding:2,resource:{buffer:jpb}},{binding:3,resource:{buffer:jsb}},
+    {binding:4,resource:{buffer:dp}},{binding:5,resource:{buffer:pc}},
+    {binding:6,resource:{buffer:params}}
+  ]});
+  device.pushErrorScope('validation');
+  const enc=device.createCommandEncoder(),pass=enc.beginComputePass();
+  pass.setPipeline(pipeline);pass.setBindGroup(0,bg);pass.dispatchWorkgroups(1);pass.end();
+  device.queue.submit([enc.finish()]);await device.queue.onSubmittedWorkDone();
+  const validation=await device.popErrorScope();report.validationError=validation?validation.message:null;
+  const gpuP=new Uint32Array(await readBack(pb,p0.byteLength));
+  const gpuD=new Uint32Array(await readBack(db,d0.byteLength));
+  const rawDpCount=new Uint32Array(await readBack(pc,4))[0];
+  report.arithmeticOverflow=(rawDpCount & 0x80000000)!==0;
+  report.gpuDpCount=rawDpCount & 0x7fffffff;
+  report.rawDpCount=rawDpCount;
+  report.pointMismatches=[];report.distanceMismatches=[];
+  for(let i=0;i<n;i++){
+    let bad=false;for(let k=0;k<8;k++)if(gpuP[i*16+k]!==expectedPoints[i].x[k]||gpuP[i*16+8+k]!==expectedPoints[i].y[k])bad=true;
+    if(bad)report.pointMismatches.push(i);
+    const gd=limbsToBigint(gpuD.slice(i*6,i*6+6));
+    const cd=BigInt(expectedDistances[i]);
+    if(gd!==cd)report.distanceMismatches.push({index:i,gpu:gd.toString(),cpu:cd.toString()});
+  }
+  report.cpuDpCount=cpuDps.length;
+  report.result=report.arithmeticOverflow?'ARITHMETIC_OVERFLOW':report.gpuDpCount>n?'DP_OUTPUT_OVERFLOW':report.pointMismatches.length||report.distanceMismatches.length?'MISMATCH':'PASS';
+  show();
+}catch(e){if(report.result==='STARTING')fail(e);else{report.exception=String(e?.stack||e);show()}}
+</script>
+</body>
+</html>

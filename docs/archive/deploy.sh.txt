@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# puzzle140.com — einmaliges Deployment. Muss auf DEINEM Rechner laufen (wrangler login
+# öffnet den Browser und bindet dein Cloudflare-Konto).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+echo "== 1/5  Cloudflare-Login =="
+npx wrangler login
+
+echo "== 2/5  D1-Datenbank anlegen =="
+cd worker && npm install
+OUT=$(npx wrangler d1 create puzzle140 2>&1 || true)
+echo "$OUT"
+ID=$(echo "$OUT" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
+if [ -z "$ID" ]; then
+  echo; echo "database_id nicht automatisch gefunden."
+  echo "Trag sie von Hand in worker/wrangler.toml ein und starte das Skript neu."
+  exit 1
+fi
+sed -i.bak "s|PUT-YOUR-D1-ID-HERE|$ID|" wrangler.toml
+echo "database_id = $ID eingetragen"
+
+echo "== 3/5  Schema anwenden =="
+npx wrangler d1 execute puzzle140 --remote --file=schema.sql
+
+echo "== 4/5  Backend deployen =="
+npx wrangler deploy
+
+echo "== 5/5  Frontend deployen =="
+cd ..
+npx wrangler pages deploy web --project-name=puzzle140
+
+cat <<'DONE'
+
+Fertig bis hierher. Drei Dinge noch im Cloudflare-Dashboard, die ein Skript nicht kann:
+
+  1. Websites -> Add a site -> puzzle140.com, dann bei Porkbun die Nameserver auf die
+     zwei von Cloudflare genannten umstellen.
+  2. Workers & Pages -> puzzle140 -> Custom domains -> puzzle140.com hinzufuegen.
+  3. Workers & Pages -> puzzle140-api -> Settings -> Domains & Routes ->
+     Route  puzzle140.com/api/*  hinzufuegen.
+
+WICHTIG vor dem oeffentlichen Bewerben:
+  Security -> WAF -> Rate limiting rules:  /api/*  auf z.B. 30 Requests/Minute pro IP.
+  Ohne das erschoepfen ~50k unauthentifizierte POSTs dein taegliches D1-Kontingent.
+DONE

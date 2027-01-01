@@ -1,0 +1,353 @@
+{
+  "version": 3,
+  "createdAt": "2026-12-25T12:28:21.849Z",
+  "settings": {
+    "bits": 36,
+    "herdSize": 8,
+    "herdCount": 4,
+    "activeKangaroos": 32,
+    "dpBits": 8,
+    "maxRounds": 1800,
+    "trials": 9,
+    "masterSeed": "puzzle140-herd-offset-translation-v3-independent-20261225",
+    "herdIdBases": [
+      0,
+      4,
+      8
+    ],
+    "note": "Independent seed and larger interval; balanced three-position execution order."
+  },
+  "summary": {
+    "groups": [
+      {
+        "herdIdBase": 0,
+        "translatedByMeanJumps": 0,
+        "solved": 8,
+        "trials": 9,
+        "medianJumps": 321728,
+        "meanJumps": 313799.1111111111
+      },
+      {
+        "herdIdBase": 4,
+        "translatedByMeanJumps": 1,
+        "solved": 7,
+        "trials": 9,
+        "medianJumps": 288512,
+        "meanJumps": 293752.8888888889
+      },
+      {
+        "herdIdBase": 8,
+        "translatedByMeanJumps": 2,
+        "solved": 2,
+        "trials": 9,
+        "medianJumps": 460800,
+        "meanJumps": 424952.8888888889
+      }
+    ],
+    "paired": [
+      {
+        "herdIdBase": 4,
+        "pairedTrials": 7,
+        "winsAgainstBase0": 5,
+        "lossesAgainstBase0": 2,
+        "medianPairedRatio": 0.9027858386535114,
+        "meanPairedRatio": 0.8721584675956383,
+        "geometricMeanPairedRatio": 0.8575444912871024
+      },
+      {
+        "herdIdBase": 8,
+        "pairedTrials": 2,
+        "winsAgainstBase0": 0,
+        "lossesAgainstBase0": 2,
+        "medianPairedRatio": 1.215456570245875,
+        "meanPairedRatio": 1.215456570245875,
+        "geometricMeanPairedRatio": 1.212899668758038
+      }
+    ],
+    "executionPositionBalance": {
+      "1": 9,
+      "2": 9,
+      "3": 9
+    },
+    "scale": {
+      "A": "34359738368",
+      "W": "34359738368",
+      "sqrtW": "185363",
+      "spacing": "46340",
+      "meanJump": "1482880",
+      "meanJumpOverSpacing": 32
+    }
+  },
+  "results": [
+    {
+      "trial": 1,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 220544,
+      "dps": 889,
+      "rounds": 862,
+      "seconds": 25.8612228,
+      "orderPosition": 1
+    },
+    {
+      "trial": 1,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 199104,
+      "dps": 848,
+      "rounds": 778,
+      "seconds": 45.4406014,
+      "orderPosition": 2
+    },
+    {
+      "trial": 1,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 285440,
+      "dps": 1092,
+      "rounds": 1115,
+      "seconds": 25.814997099999992,
+      "orderPosition": 3
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 359680,
+      "dps": 1327,
+      "rounds": 1405,
+      "seconds": 30.115880699999995,
+      "orderPosition": 1
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1749,
+      "rounds": 1800,
+      "seconds": 37.922225899999994,
+      "orderPosition": 2
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 332800,
+      "dps": 1284,
+      "rounds": 1300,
+      "seconds": 26.962065200000012,
+      "orderPosition": 3
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 313536,
+      "dps": 1285,
+      "rounds": 1225,
+      "seconds": 25.524047900000006,
+      "orderPosition": 1
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 275840,
+      "dps": 1070,
+      "rounds": 1078,
+      "seconds": 22.2900809,
+      "orderPosition": 2
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 288512,
+      "dps": 1090,
+      "rounds": 1127,
+      "seconds": 23.388553600000012,
+      "orderPosition": 3
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 0,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1760,
+      "rounds": 1800,
+      "seconds": 38.39432520000002,
+      "orderPosition": 1
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 4,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1772,
+      "rounds": 1800,
+      "seconds": 55.8584914,
+      "orderPosition": 2
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1737,
+      "rounds": 1800,
+      "seconds": 91.18198139999998,
+      "orderPosition": 3
+    },
+    {
+      "trial": 5,
+      "herdIdBase": 4,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1691,
+      "rounds": 1800,
+      "seconds": 89.01446419999999,
+      "orderPosition": 1
+    },
+    {
+      "trial": 5,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1755,
+      "rounds": 1800,
+      "seconds": 37.43163729999994,
+      "orderPosition": 2
+    },
+    {
+      "trial": 5,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 436416,
+      "dps": 1643,
+      "rounds": 1705,
+      "seconds": 35.60655200000002,
+      "orderPosition": 3
+    },
+    {
+      "trial": 6,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1846,
+      "rounds": 1800,
+      "seconds": 37.76669259999995,
+      "orderPosition": 1
+    },
+    {
+      "trial": 6,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 138176,
+      "dps": 541,
+      "rounds": 540,
+      "seconds": 11.214460199999973,
+      "orderPosition": 2
+    },
+    {
+      "trial": 6,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 94080,
+      "dps": 379,
+      "rounds": 368,
+      "seconds": 7.4669209000000265,
+      "orderPosition": 3
+    },
+    {
+      "trial": 7,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 369664,
+      "dps": 1518,
+      "rounds": 1444,
+      "seconds": 30.08461739999999,
+      "orderPosition": 1
+    },
+    {
+      "trial": 7,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 359168,
+      "dps": 1358,
+      "rounds": 1403,
+      "seconds": 29.068910900000017,
+      "orderPosition": 2
+    },
+    {
+      "trial": 7,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1844,
+      "rounds": 1800,
+      "seconds": 37.45995999999996,
+      "orderPosition": 3
+    },
+    {
+      "trial": 8,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 181632,
+      "dps": 676,
+      "rounds": 710,
+      "seconds": 15.134392899999977,
+      "orderPosition": 1
+    },
+    {
+      "trial": 8,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1696,
+      "rounds": 1800,
+      "seconds": 37.400400000000026,
+      "orderPosition": 2
+    },
+    {
+      "trial": 8,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 268224,
+      "dps": 1033,
+      "rounds": 1048,
+      "seconds": 21.505775800000063,
+      "orderPosition": 3
+    },
+    {
+      "trial": 9,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 460800,
+      "dps": 1802,
+      "rounds": 1800,
+      "seconds": 37.6660453,
+      "orderPosition": 1
+    },
+    {
+      "trial": 9,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 321728,
+      "dps": 1254,
+      "rounds": 1257,
+      "seconds": 26.36002000000002,
+      "orderPosition": 2
+    },
+    {
+      "trial": 9,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 240000,
+      "dps": 911,
+      "rounds": 938,
+      "seconds": 19.81636659999995,
+      "orderPosition": 3
+    }
+  ]
+}

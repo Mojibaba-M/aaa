@@ -1,0 +1,105 @@
+{
+  "version": 4,
+  "createdAt": "2026-12-25T13:19:02.780Z",
+  "settings": {
+    "version": 4,
+    "bits": 32,
+    "herdSize": 8,
+    "herdCount": 4,
+    "activeKangaroos": 32,
+    "dpBits": 8,
+    "maxRounds": 3600,
+    "trials": 9,
+    "masterSeed": "puzzle140-active-herd-gap-v4-20261225",
+    "layouts": [
+      {
+        "id": "contiguous-0",
+        "herdIds": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "interpretation": "contiguous baseline; span about 1 MEAN_JUMP"
+      },
+      {
+        "id": "translated-2",
+        "herdIds": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "interpretation": "same contiguous spacing, translated by 2 MEAN_JUMP"
+      },
+      {
+        "id": "gap-2",
+        "herdIds": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "interpretation": "non-contiguous active IDs; span about 1.72 MEAN_JUMP"
+      },
+      {
+        "id": "gap-4",
+        "herdIds": [
+          0,
+          4,
+          8,
+          12
+        ],
+        "interpretation": "non-contiguous active IDs; span about 3.22 MEAN_JUMP"
+      }
+    ],
+    "note": "Same trial secret and jump table across layouts. Balanced order. Capped rows are right-censored, not treated as exact solve costs."
+  },
+  "scale": {
+    "A": "2147483648",
+    "W": "2147483648",
+    "sqrtW": "46340",
+    "spacing": "11585",
+    "meanJump": "370720",
+    "meanJumpOverSpacing": 32
+  },
+  "results": [
+    {
+      "trial": 1,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": false,
+      "jumps": 768,
+      "dps": 2,
+      "rounds": 3,
+      "maxRounds": 3,
+      "seconds": 0.09266460000000007
+    }
+  ],
+  "updatedAt": "2026-12-25T13:19:04.012Z",
+  "summary": {
+    "groups": [
+      {
+        "layout": "contiguous-0",
+        "herdIds": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "spanInMeanJumps": 0.96875,
+        "solved": 0,
+        "trials": 1,
+        "capped": 1,
+        "medianSolvedJumps": null,
+        "meanSolvedJumps": null
+      }
+    ],
+    "paired": []
+  }
+}

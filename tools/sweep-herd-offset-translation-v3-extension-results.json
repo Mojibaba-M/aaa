@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-25T12:57:58.881Z",
+  "settings": {
+    "bits": 36,
+    "herdSize": 8,
+    "herdCount": 4,
+    "activeKangaroos": 32,
+    "dpBits": 8,
+    "originalMaxRounds": 1800,
+    "extendedMaxRounds": 3600,
+    "trials": 9,
+    "masterSeed": "puzzle140-herd-offset-translation-v3-independent-20261225",
+    "herdIdBases": [
+      0,
+      4,
+      8
+    ],
+    "extensionBases": [
+      0,
+      8
+    ],
+    "note": "Re-runs only previously capped base0/base8 rows, with the same v3 secrets and jump tables, and twice the round ceiling."
+  },
+  "sourceResults": "sweep-herd-offset-translation-v3-results.json",
+  "results": [
+    {
+      "trial": 2,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 921600,
+      "dps": 3477,
+      "rounds": 3600,
+      "seconds": 138.1474881,
+      "maxRounds": 3600
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 661824,
+      "dps": 2520,
+      "rounds": 2586,
+      "seconds": 60.039392500000005,
+      "maxRounds": 3600
+    },
+    {
+      "trial": 4,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 921600,
+      "dps": 3636,
+      "rounds": 3600,
+      "seconds": 139.86558459999998,
+      "maxRounds": 3600
+    },
+    {
+      "trial": 5,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 613760,
+      "dps": 2363,
+      "rounds": 2398,
+      "seconds": 50.33221429999999,
+      "maxRounds": 3600
+    },
+    {
+      "trial": 6,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 482752,
+      "dps": 1938,
+      "rounds": 1886,
+      "seconds": 39.62810470000002,
+      "maxRounds": 3600
+    },
+    {
+      "trial": 7,
+      "herdIdBase": 8,
+      "solved": false,
+      "jumps": 921600,
+      "dps": 3651,
+      "rounds": 3600,
+      "seconds": 74.33143580000004,
+      "maxRounds": 3600
+    },
+    {
+      "trial": 8,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 624192,
+      "dps": 2287,
+      "rounds": 2439,
+      "seconds": 54.323331199999956,
+      "maxRounds": 3600
+    },
+    {
+      "trial": 9,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 669312,
+      "dps": 2646,
+      "rounds": 2615,
+      "seconds": 131.4382777,
+      "maxRounds": 3600
+    }
+  ],
+  "updatedAt": "2026-12-25T13:09:37.685Z",
+  "combinedComparison": {
+    "comparison": "base8 vs base0; uses original successful rows plus extension results for originally capped rows",
+    "bothSolved": 6,
+    "base0Only": 3,
+    "base8Only": 0,
+    "neither": 0,
+    "base8Wins": 0,
+    "base8Losses": 6,
+    "pairedMedianRatio": 1.7433652965291138,
+    "pairedGeometricMeanRatio": 1.808561335957406
+  }
+}

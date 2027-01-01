@@ -1,0 +1,154 @@
+{
+  "version": 5,
+  "createdAt": "2026-12-25T13:37:40.243Z",
+  "settings": {
+    "version": 5,
+    "bits": 36,
+    "herdSize": 8,
+    "herdCount": 4,
+    "activeKangaroos": 32,
+    "dpBits": 8,
+    "maxRounds": 3600,
+    "trials": 9,
+    "masterSeed": "puzzle140-herd-offset-confirmation-v5-independent-20261225",
+    "layouts": [
+      {
+        "id": "contiguous-0",
+        "herdIds": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "interpretation": "contiguous baseline"
+      },
+      {
+        "id": "translated-2",
+        "herdIds": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "interpretation": "same contiguous cohort translated by 2 MEAN_JUMP"
+      },
+      {
+        "id": "gap-4",
+        "herdIds": [
+          0,
+          4,
+          8,
+          12
+        ],
+        "interpretation": "sparse active IDs; widened start span"
+      }
+    ],
+    "note": "Independent 36-bit replication of the v3 translation result. This is diagnostic only, not a 140-bit performance proof."
+  },
+  "scale": {
+    "A": "34359738368",
+    "W": "34359738368",
+    "sqrtW": "185363",
+    "spacing": "46340",
+    "meanJump": "1482880",
+    "meanJumpOverSpacing": 32
+  },
+  "results": [
+    {
+      "trial": 1,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": false,
+      "jumps": 768,
+      "dps": 5,
+      "rounds": 3,
+      "maxRounds": 3,
+      "seconds": 0.08071340000000009
+    }
+  ],
+  "updatedAt": "2026-12-25T13:37:41.344Z",
+  "summary": {
+    "groups": [
+      {
+        "layout": "contiguous-0",
+        "herdIds": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "spanInMeanJumps": 0.96875,
+        "solved": 0,
+        "trials": 1,
+        "capped": 1,
+        "medianSolvedJumps": null,
+        "meanSolvedJumps": null
+      },
+      {
+        "layout": "translated-2",
+        "herdIds": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "spanInMeanJumps": 0.96875,
+        "solved": 0,
+        "trials": 0,
+        "capped": 0,
+        "medianSolvedJumps": null,
+        "meanSolvedJumps": null
+      },
+      {
+        "layout": "gap-4",
+        "herdIds": [
+          0,
+          4,
+          8,
+          12
+        ],
+        "spanInMeanJumps": 3.21875,
+        "solved": 0,
+        "trials": 0,
+        "capped": 0,
+        "medianSolvedJumps": null,
+        "meanSolvedJumps": null
+      }
+    ],
+    "paired": [
+      {
+        "layout": "translated-2",
+        "pairedTrials": 0,
+        "bothSolved": 0,
+        "targetWinsAmongBothSolved": 0,
+        "targetLossesAmongBothSolved": 0,
+        "baselineOnly": 0,
+        "targetOnly": 0,
+        "bothCapped": 0,
+        "medianRatioWhenBothSolved": null,
+        "geometricMeanRatioWhenBothSolved": null,
+        "signTestTwoSidedAmongBothSolved": null,
+        "comparisons": []
+      },
+      {
+        "layout": "gap-4",
+        "pairedTrials": 0,
+        "bothSolved": 0,
+        "targetWinsAmongBothSolved": 0,
+        "targetLossesAmongBothSolved": 0,
+        "baselineOnly": 0,
+        "targetOnly": 0,
+        "bothCapped": 0,
+        "medianRatioWhenBothSolved": null,
+        "geometricMeanRatioWhenBothSolved": null,
+        "signTestTwoSidedAmongBothSolved": null,
+        "comparisons": []
+      }
+    ]
+  }
+}

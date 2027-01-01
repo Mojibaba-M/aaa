@@ -1,0 +1,99 @@
+{
+  "settings": {
+    "bits": 32,
+    "herdSize": 8,
+    "herdCount": 4,
+    "dpBits": 8,
+    "maxRounds": 1500,
+    "trials": 3,
+    "masterSeed": "puzzle140-herd-offset-translation-v1-20261225",
+    "herdIdBases": [
+      0,
+      4,
+      8
+    ]
+  },
+  "results": [
+    {
+      "trial": 1,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 69568,
+      "dps": 302,
+      "rounds": 272,
+      "seconds": 5.9745432
+    },
+    {
+      "trial": 1,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 233728,
+      "dps": 888,
+      "rounds": 913,
+      "seconds": 34.9152118
+    },
+    {
+      "trial": 1,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 92352,
+      "dps": 363,
+      "rounds": 361,
+      "seconds": 8.747473899999997
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 33152,
+      "dps": 128,
+      "rounds": 130,
+      "seconds": 3.5888343999999996
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 92864,
+      "dps": 348,
+      "rounds": 363,
+      "seconds": 16.541640399999995
+    },
+    {
+      "trial": 2,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 24576,
+      "dps": 91,
+      "rounds": 96,
+      "seconds": 1.9126045000000014
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 0,
+      "solved": true,
+      "jumps": 162496,
+      "dps": 674,
+      "rounds": 635,
+      "seconds": 13.3249421
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 4,
+      "solved": true,
+      "jumps": 184192,
+      "dps": 750,
+      "rounds": 720,
+      "seconds": 15.400869600000005
+    },
+    {
+      "trial": 3,
+      "herdIdBase": 8,
+      "solved": true,
+      "jumps": 125760,
+      "dps": 518,
+      "rounds": 492,
+      "seconds": 10.986880099999995
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+name = "puzzle140-api"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Free plan is enough to start. Workers: 100k requests/day. D1: 5 GB.
+# At the DP rate a browser pool actually produces, neither is close to being hit.
+
+# Scheduled recovery retries persisted collision verification only.
+# It records a verified solution but does not build or broadcast a payout transaction.
+# Claim construction and broadcast remain a separate, manually approved operation.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "puzzle140"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+[vars]
+# Where the operator's share goes. This is the address you gave me; it is a valid
+# P2WPKH address (checksum verified), so a payment to it will be spendable by you.
+OPERATOR_ADDRESS = "REPLACE_WITH_OPERATOR_BTC_ADDRESS"
+# 6 BTC to each of the two finders, in satoshi.
+FINDER_SHARE_SATS = "600000000"
+
+# Confirm relay URLs against current operator documentation before configuring them.
+# Public-network broadcast is deliberately disabled by default. Enabling it requires
+# an explicit configuration change after manual transaction review and approval.
+SLIPSTREAM_URL = ""
+REBAR_URL = ""
+ALLOW_PUBLIC_FALLBACK = "false"

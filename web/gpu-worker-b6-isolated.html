@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle140 B6 Isolated GPU Adapter Test</title>
+<style>
+:root{color-scheme:dark;font:15px/1.5 system-ui,Segoe UI,sans-serif;background:#10151d;color:#e7edf5}body{margin:0;padding:24px}main{max-width:900px;margin:auto}button{padding:11px 18px;border:0;border-radius:8px;background:#3277c8;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#090e15;border:1px solid #263446;border-radius:9px;padding:14px;min-height:220px;font:13px/1.5 Consolas,monospace}p{color:#bdc9d8}
+</style>
+</head>
+<body>
+<main>
+<h2>Puzzle140 GPU Worker B6 isolated test</h2>
+<p>Initializes one fresh GPU Worker with production dpBits=26. It does not start a search, contact an API, submit DPs, or modify project state.</p>
+<button id="run">Run isolated B6 test</button>
+<pre id="out">Idle</pre>
+</main>
+<script type="module">
+import { A, W, SPACING, MEAN_JUMP, TARGET_PUBKEY, HERD_SIZE, CONFIG_FINGERPRINT, PUZZLE } from './engine/params.js';
+const out=document.querySelector('#out');
+const btn=document.querySelector('#run');
+function log(v){out.textContent+=(typeof v==='string'?v:JSON.stringify(v,null,2))+'\n';}
+btn.addEventListener('click',async()=>{
+ btn.disabled=true;out.textContent='';let w=null;let timer=null;
+ try{
+  if(!window.isSecureContext)throw new Error('Not a secure context. Use localhost.');
+  if(!navigator.gpu)throw new Error('navigator.gpu unavailable in this browser.');
+  log('Creating one fresh module Worker...');
+  w=new Worker('./gpu-worker.js',{type:'module'});
+  const cfg={puzzle:PUZZLE,targetPubkey:TARGET_PUBKEY,intervalStart:A.toString(),intervalWidth:W.toString(),spacing:SPACING.toString(),meanJump:MEAN_JUMP.toString(),herdSize:HERD_SIZE,dpBits:26,fingerprint:CONFIG_FINGERPRINT};
+  const ready=await new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(new Error('Timed out waiting for Worker ready (30 seconds).')),30000);
+   w.onmessage=e=>{const m=e.data||{};log({workerMessage:m.type, ...(m.type==='ready'?{gpu:m.gpu,restored:m.restored,jumps:m.jumps}:m.type==='error'?{error:m.error}: {})});if(m.type==='ready')resolve(m);else if(m.type==='error')reject(new Error(m.error||'Worker initialization error'));};
+   w.onerror=e=>reject(new Error(e.message||'Worker script error'));
+   w.postMessage({type:'init',config:cfg,herdId:0,snapshot:null});
+  });
+  const ok=ready.gpu?.enabled===true&&ready.gpu?.maxDps===64;
+  log(ok?'PASS: production dpBits=26 initialized on GPU; maxDps=64.':'FAIL: Worker ready, but production GPU config was not accepted.');
+  log('No search batch was started.');
+ }catch(e){log('FAIL: '+(e?.stack||e?.message||String(e)));}
+ finally{if(timer)clearTimeout(timer);if(w)w.terminate();btn.disabled=false;}
+});
+</script>
+</body>
+</html>

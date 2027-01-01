@@ -1,0 +1,106 @@
+# puzzle140.com - Deployment fuer Windows (PowerShell)
+#
+# Rechtsklick auf diese Datei -> "Mit PowerShell ausfuehren" funktioniert oft NICHT,
+# weil Windows das Ausfuehren von Skripten standardmaessig blockiert. Stattdessen:
+#
+#   1. Explorer: in den entpackten Ordner puzzle140 gehen
+#   2. In die Adressleiste oben  powershell  tippen und Enter
+#   3. Dort eingeben:   .\deploy.ps1
+#
+# Falls Windows meckert ("Die Datei kann nicht geladen werden ... Ausfuehrungsrichtlinie"),
+# einmalig dies eingeben und dann nochmal .\deploy.ps1 :
+#   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
+$ErrorActionPreference = "Stop"
+Set-Location -Path $PSScriptRoot
+
+Write-Host ""
+Write-Host "== 0/5  Node.js pruefen ==" -ForegroundColor Cyan
+try {
+    $nodeVersion = node --version
+    Write-Host "Node.js gefunden: $nodeVersion"
+} catch {
+    Write-Host "Node.js ist nicht installiert." -ForegroundColor Red
+    Write-Host "Hol es dir hier (LTS-Version, normaler Installer): https://nodejs.org"
+    Write-Host "Danach PowerShell NEU oeffnen und dieses Skript nochmal starten."
+    exit 1
+}
+
+Write-Host ""
+Write-Host "== 1/5  Cloudflare-Login ==" -ForegroundColor Cyan
+Write-Host "Es oeffnet sich dein Browser. Dort auf 'Allow' klicken, dann hierher zurueck."
+npx wrangler login
+if ($LASTEXITCODE -ne 0) { Write-Host "Login fehlgeschlagen." -ForegroundColor Red; exit 1 }
+
+Write-Host ""
+Write-Host "== 2/5  D1-Datenbank anlegen ==" -ForegroundColor Cyan
+Set-Location worker
+npm install
+if ($LASTEXITCODE -ne 0) { Write-Host "npm install fehlgeschlagen." -ForegroundColor Red; exit 1 }
+
+$out = (npx wrangler d1 create puzzle140 2>&1 | Out-String)
+Write-Host $out
+
+$m = [regex]::Match($out, '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+if (-not $m.Success) {
+    Write-Host ""
+    Write-Host "Die database_id konnte ich nicht automatisch herauslesen." -ForegroundColor Yellow
+    Write-Host "Schau in der Ausgabe oben nach einer Zeile wie:"
+    Write-Host '   database_id = "abc12345-..."'
+    Write-Host "Trag den Wert von Hand in worker\wrangler.toml ein (ersetzt PUT-YOUR-D1-ID-HERE)"
+    Write-Host "und starte das Skript nochmal. Es ueberspringt dann diesen Schritt nicht -"
+    Write-Host "das ist okay, 'd1 create' meldet dann nur, dass die DB schon existiert."
+    exit 1
+}
+$id = $m.Value
+Write-Host "database_id gefunden: $id" -ForegroundColor Green
+
+# UTF8 ohne BOM schreiben - wrangler verdaut eine BOM in der .toml nicht zuverlaessig
+$toml = Get-Content wrangler.toml -Raw
+$toml = $toml -replace 'PUT-YOUR-D1-ID-HERE', $id
+[System.IO.File]::WriteAllText("$PWD\wrangler.toml", $toml, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "in wrangler.toml eingetragen."
+
+Write-Host ""
+Write-Host "== 3/5  Schema anwenden ==" -ForegroundColor Cyan
+npx wrangler d1 execute puzzle140 --remote --file=schema.sql
+if ($LASTEXITCODE -ne 0) { Write-Host "Schema fehlgeschlagen." -ForegroundColor Red; exit 1 }
+
+Write-Host ""
+Write-Host "== 4/5  Backend deployen ==" -ForegroundColor Cyan
+npx wrangler deploy
+if ($LASTEXITCODE -ne 0) { Write-Host "Worker-Deploy fehlgeschlagen." -ForegroundColor Red; exit 1 }
+
+Write-Host ""
+Write-Host "== 5/5  Frontend deployen ==" -ForegroundColor Cyan
+Set-Location ..
+npx wrangler pages deploy web --project-name=puzzle140
+if ($LASTEXITCODE -ne 0) { Write-Host "Pages-Deploy fehlgeschlagen." -ForegroundColor Red; exit 1 }
+
+Write-Host ""
+Write-Host "=================================================================" -ForegroundColor Green
+Write-Host " Deployment durch. Jetzt noch vier Dinge im Cloudflare-Dashboard," -ForegroundColor Green
+Write-Host " die ein Skript nicht kann:" -ForegroundColor Green
+Write-Host "=================================================================" -ForegroundColor Green
+Write-Host @"
+
+ 1. dash.cloudflare.com -> Add a domain -> puzzle140.com
+    Cloudflare nennt dir zwei Nameserver. Die traegst du bei Porkbun ein:
+    porkbun.com -> Domain Management -> puzzle140.com -> NS / Nameservers
+    (Umstellung dauert Minuten bis ein paar Stunden.)
+
+ 2. Workers & Pages -> puzzle140 -> Custom domains -> puzzle140.com hinzufuegen
+
+ 3. Workers & Pages -> puzzle140-api -> Settings -> Domains & Routes
+    Route hinzufuegen:  puzzle140.com/api/*
+
+ 4. WICHTIG vor dem oeffentlichen Bewerben:
+    Security -> WAF -> Rate limiting rules
+    Regel auf Pfad /api/*  mit z.B. 30 Requests pro Minute pro IP.
+    Ohne das erschoepfen ~50.000 unauthentifizierte POSTs dein
+    taegliches D1-Kontingent und der Pool steht fuer den Rest des Tages.
+
+ Danach: https://puzzle140.com aufrufen, Bitcoin-Adresse eintragen, starten.
+ Die Seite sollte eine Herde zugewiesen bekommen und zu rechnen anfangen.
+
+"@

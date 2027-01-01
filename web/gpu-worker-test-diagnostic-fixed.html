@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle140 GPU Worker V1 Browser Test</title>
+<style>
+:root { color-scheme: dark; font: 15px/1.5 system-ui, Segoe UI, sans-serif; background:#10151d; color:#e7edf5; }
+body { margin:0; padding:22px; }
+main { max-width:1150px; margin:auto; }
+h1 { font-size:1.4rem; margin:0 0 8px; }
+p { color:#b9c5d3; }
+button { padding:11px 18px; border:0; border-radius:8px; background:#3277c8; color:white; font-weight:700; font-size:1rem; cursor:pointer; }
+button:disabled { opacity:.55; cursor:wait; }
+pre { direction:ltr; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; background:#090e15; border:1px solid #263446; border-radius:9px; padding:14px; min-height:320px; font:13px/1.5 Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+<h1>Puzzle140 GPU Worker V1 Browser Test</h1>
+<p>
+Runs two independent layers against the REAL V1 shader on the real adapter:
+(A) direct-kernel CPU/GPU parity, 128-bit carry, fallback edge, 192-bit overflow probe and
+DP capacity guard, and (B) the real web/gpu-worker.js Worker with protocol, DP-record,
+jump-counting, invalid-jump/overflow/capacity rollback, snapshot/restore and stop tests.
+Fault injection for (B) is done by string-patching the shader text in memory and passing it
+through the documented init.shaderText seam - no shader file is modified.
+No API is contacted and no DP record leaves this page.
+</p>
+<button id="run">Run GPU Worker V1 test suite</button>
+<p id="status">Idle. Serve the project root over localhost and open this page (WebGPU required).</p>
+<pre id="log">Report not generated yet.</pre>
+</main>
+<script type="module">
+import { Kangaroo, buildJumpTable } from './engine/kangaroo.js';
+import * as EC from './engine/ec.js';
+import {
+  A, W, SPACING, MEAN_JUMP, JUMP_SEED, TARGET_PUBKEY,
+  HERD_SIZE, CONFIG_FINGERPRINT, PUZZLE
+} from './engine/params.js';
+
+const $ = id => document.getElementById(id);
+const logLines = [];
+function log(v = '') {
+  logLines.push(typeof v === 'string' ? v : JSON.stringify(v, null, 2));
+  $('log').textContent = logLines.join('\n');
+}
+function setStatus(v) { $('status').textContent = v; }
+
+const results = [];
+const activeWorkers = new Set();
+function check(ok, name, detail = '') {
+  results.push({ name, ok, detail: String(detail) });
+  log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  [' + detail + ']' : ''}`);
+  if (!ok) check.failed = true;
+  return ok;
+}
+
+// ------------------------------------------------ V13-identical data helpers
+function hexFromLimbs(words, off = 0) {
+  let s = '';
+  for (let i = 7; i >= 0; i--) s += (words[off + i] >>> 0).toString(16).padStart(8, '0');
+  return s;
+}
+function bigintToWords(n, count) {
+  const a = new Uint32Array(count);
+  let v = BigInt(n);
+  for (let i = 0; i < count; i++) { a[i] = Number(v & 0xffffffffn); v >>= 32n; }
+  if (v !== 0n) throw new Error('Integer does not fit buffer');
+  return a;
+}
+function unpack192(words, off) {
+  let n = 0n;
+  for (let i = 5; i >= 0; i--) n = (n << 32n) | BigInt(words[off + i] >>> 0);
+  return n;
+}
+function packPoints(points) {
+  const a = new Uint32Array(points.length * 16);
+  points.forEach((p, i) => { a.set(p.x, i * 16); a.set(p.y, i * 16 + 8); });
+  return a;
+}
+function packDistances(values) {
+  const a = new Uint32Array(values.length * 6);
+  values.forEach((v, i) => a.set(bigintToWords(v, 6), i * 6));
+  return a;
+}
+function wordsFromBigIntLE(v, count) {
+  const a = new Uint32Array(count);
+  let x = BigInt(v);
+  for (let i = 0; i < count; i++) { a[i] = Number(x & 0xffffffffn); x >>= 32n; }
+  return a;
+}
+const cpuDpKey = dp => `${dp.index}|${dp.x}|${dp.dist.toString()}|${dp.yParity}`;
+const gpuDpKey = (words, off) =>
+  `${words[off + 14]}|${hexFromLimbs(words, off)}|${unpack192(words, off + 8)}|${words[off + 15]}`;
+
+// ---------------------------------------------------------------- direct kernel
+function makeBuffer(device, data, usage) {
+  return device.createBuffer({ size: Math.max(4, data.byteLength), usage: usage | GPUBufferUsage.COPY_DST });
+}
+async function waitForQueue(device, lostSignal) {
+  await Promise.race([
+    device.queue.onSubmittedWorkDone(),
+    lostSignal.then(info => { throw new Error(`GPU device lost: ${info.reason || 'unknown'}`); })
+  ]);
+}
+async function compileShader(device, label, source) {
+  const mod = device.createShaderModule({ label, code: source });
+  const info = await mod.getCompilationInfo();
+  const errors = info.messages.filter(m => m.type === 'error');
+  for (const m of info.messages) if (m.type !== 'info') log(`${label}: ${m.type} line ${m.lineNum}: ${m.message}`);
+  if (errors.length) return { ok: false, module: mod };
+  device.pushErrorScope('validation');
+  let pipeline = null;
+  try { pipeline = device.createComputePipeline({ layout: 'auto', compute: { module: mod, entryPoint: 'main' } }); }
+  catch (e) { log(`${label}: pipeline creation failed: ${e.message}`); }
+  const scopeError = await device.popErrorScope();
+  if (scopeError) log(`${label}: pipeline validation: ${scopeError.message}`);
+  return { ok: !!pipeline && !scopeError, module: mod, pipeline };
+}
+
+/**
+ * Direct V1 dispatch: one dispatch covers the whole herd; params.rounds drives
+ * the round loop - exactly what the worker does per batch.
+ */
+async function dispatchV1(device, pipeline, cfg, jumps, initial, rounds, maxDps, lostSignal) {
+  const pointsData = packPoints(initial.points);
+  const distData = packDistances(initial.dist);
+  const jumpPointsData = packPoints(jumps.points);
+  const jumpSizesData = packDistances(jumps.sizes);
+  const dpOutData = new Uint32Array(maxDps * 16);
+  const paramsData = new Uint32Array([cfg.dpBits, rounds, cfg.herdSize, maxDps, 0, cfg.herdSize, 0, 0]);
+  const U = GPUBufferUsage;
+  const pointsB = makeBuffer(device, pointsData, U.STORAGE | U.COPY_SRC | U.COPY_DST);
+  const distB = makeBuffer(device, distData, U.STORAGE | U.COPY_SRC | U.COPY_DST);
+  const jumpPointsB = makeBuffer(device, jumpPointsData, U.STORAGE | U.COPY_SRC);
+  const jumpSizesB = makeBuffer(device, jumpSizesData, U.STORAGE | U.COPY_SRC);
+  const dpOutB = makeBuffer(device, dpOutData, U.STORAGE | U.COPY_SRC);
+  const dpCountB = device.createBuffer({ size: 4, usage: U.STORAGE | U.COPY_SRC | U.COPY_DST });
+  const statusB = device.createBuffer({ size: 4, usage: U.STORAGE | U.COPY_SRC | U.COPY_DST });
+  const paramsB = makeBuffer(device, paramsData, U.UNIFORM | U.COPY_SRC);
+  device.queue.writeBuffer(pointsB, 0, pointsData);
+  device.queue.writeBuffer(distB, 0, distData);
+  device.queue.writeBuffer(jumpPointsB, 0, jumpPointsData);
+  device.queue.writeBuffer(jumpSizesB, 0, jumpSizesData);
+  device.queue.writeBuffer(dpOutB, 0, dpOutData);
+  device.queue.writeBuffer(dpCountB, 0, new Uint32Array([0]));
+  device.queue.writeBuffer(statusB, 0, new Uint32Array([0]));
+  // The params buffer is created above but must also receive its initial data.
+  // Without this upload it remains zero-filled, so the shader sees rounds=0.
+  device.queue.writeBuffer(paramsB, 0, paramsData);
+
+  // Diagnostic checkpoint: read the actual GPU input buffers back BEFORE
+  // dispatch. This distinguishes bad uploads/params from shader execution.
+  const inputParts = [
+    { name: 'points', buffer: pointsB, expected: pointsData },
+    { name: 'dist', buffer: distB, expected: distData },
+    { name: 'jumpPoints', buffer: jumpPointsB, expected: jumpPointsData },
+    { name: 'jumpSizes', buffer: jumpSizesB, expected: jumpSizesData },
+    { name: 'params', buffer: paramsB, expected: paramsData }
+  ];
+  let inputBytes = 0;
+  for (const part of inputParts) {
+    part.offset = inputBytes;
+    inputBytes += part.expected.byteLength;
+  }
+  let inputReadback = null;
+  try {
+    inputReadback = device.createBuffer({
+      size: inputBytes,
+      usage: U.COPY_DST | U.MAP_READ
+    });
+    const inputEncoder = device.createCommandEncoder({ label: 'GPU input verification' });
+    for (const part of inputParts) {
+      inputEncoder.copyBufferToBuffer(
+        part.buffer, 0, inputReadback, part.offset, part.expected.byteLength
+      );
+    }
+    device.queue.submit([inputEncoder.finish()]);
+    await waitForQueue(device, lostSignal);
+    await Promise.race([inputReadback.mapAsync(GPUMapMode.READ), lostSignal]);
+    const inputWords = new Uint32Array(inputReadback.getMappedRange().slice(0));
+    const inputChecks = inputParts.map(part => {
+      const actual = inputWords.slice(
+        part.offset / 4,
+        (part.offset + part.expected.byteLength) / 4
+      );
+      let mismatches = 0;
+      let firstMismatch = null;
+      for (let i = 0; i < part.expected.length; i++) {
+        if ((actual[i] >>> 0) !== (part.expected[i] >>> 0)) {
+          mismatches++;
+          if (firstMismatch === null) {
+            firstMismatch = {
+              word: i,
+              expected: '0x' + (part.expected[i] >>> 0).toString(16),
+              actual: '0x' + (actual[i] >>> 0).toString(16)
+            };
+          }
+        }
+      }
+      return { buffer: part.name, words: part.expected.length, mismatches, firstMismatch };
+    });
+    inputReadback.unmap();
+    log({ directInputReadback: inputChecks });
+    const badInput = inputChecks.find(x => x.mismatches !== 0);
+    if (badInput) {
+      throw new Error(
+        `GPU input readback mismatch in ${badInput.buffer}: ${badInput.mismatches} words`
+      );
+    }
+  } finally {
+    if (inputReadback) {
+      try { inputReadback.unmap(); } catch {}
+      try { inputReadback.destroy(); } catch {}
+    }
+  }
+
+  const bg = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: pointsB } },
+      { binding: 1, resource: { buffer: distB } },
+      { binding: 2, resource: { buffer: jumpPointsB } },
+      { binding: 3, resource: { buffer: jumpSizesB } },
+      { binding: 4, resource: { buffer: dpOutB } },
+      { binding: 5, resource: { buffer: dpCountB } },
+      { binding: 6, resource: { buffer: paramsB } },
+      { binding: 7, resource: { buffer: statusB } }
+    ]
+  });
+
+  device.pushErrorScope('validation');
+  const enc = device.createCommandEncoder();
+  const pass = enc.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, bg);
+  pass.dispatchWorkgroups(Math.max(1, Math.ceil(cfg.herdSize / 64)));
+  pass.end();
+  device.queue.submit([enc.finish()]);
+  await waitForQueue(device, lostSignal);
+  const validationError = await device.popErrorScope();
+  if (validationError) throw new Error(`validation: ${validationError.message}`);
+
+  const pSize = pointsData.byteLength, dSize = distData.byteLength, dpSize = dpOutData.byteLength;
+  const cOff = pSize + dSize + dpSize, sOff = cOff + 4, total = sOff + 4;
+  let staging = null;
+  try {
+    staging = device.createBuffer({ size: total, usage: U.COPY_DST | U.MAP_READ });
+    const e2 = device.createCommandEncoder();
+    e2.copyBufferToBuffer(pointsB, 0, staging, 0, pSize);
+    e2.copyBufferToBuffer(distB, 0, staging, pSize, dSize);
+    e2.copyBufferToBuffer(dpOutB, 0, staging, pSize + dSize, dpSize);
+    e2.copyBufferToBuffer(dpCountB, 0, staging, cOff, 4);
+    e2.copyBufferToBuffer(statusB, 0, staging, sOff, 4);
+    device.queue.submit([e2.finish()]);
+    await waitForQueue(device, lostSignal);
+    await Promise.race([staging.mapAsync(GPUMapMode.READ), lostSignal]);
+    const mapped = staging.getMappedRange();
+    const words = new Uint32Array(mapped.slice(0));
+    staging.unmap();
+    const rawDpCount = words[cOff / 4];
+    return {
+      points: words.slice(0, pSize / 4),
+      dist: words.slice(pSize / 4, (pSize + dSize) / 4),
+      dpWords: words.slice((pSize + dSize) / 4, cOff / 4),
+      rawDpCount,
+      status: words[sOff / 4],
+      arithmeticOverflow: (rawDpCount & 0x80000000) !== 0,
+      dpCount: rawDpCount & 0x7fffffff,
+      invalidJump: (words[sOff / 4] & 1) !== 0
+    };
+  } finally {
+    if (staging) { try { staging.destroy(); } catch {} }
+    for (const b of [pointsB, distB, jumpPointsB, jumpSizesB, dpOutB, dpCountB, statusB, paramsB]) {
+      try { b.destroy(); } catch {}
+    }
+  }
+}
+
+function compareState(cpu, gpu, cfg) {
+  let pointMismatches = 0, distMismatches = 0, first = null;
+  for (let i = 0; i < cfg.herdSize; i++) {
+    for (let limb = 0; limb < 16; limb++) {
+      const expected = limb < 8 ? cpu.points[i].x[limb] : cpu.points[i].y[limb - 8];
+      if ((expected >>> 0) !== (gpu.points[i * 16 + limb] >>> 0)) {
+        pointMismatches++;
+        if (!first) first = { kind: 'point', kangaroo: i, limb, expected: '0x' + (expected >>> 0).toString(16).padStart(8, '0'), actual: '0x' + (gpu.points[i * 16 + limb] >>> 0).toString(16).padStart(8, '0') };
+      }
+    }
+    if (cpu.dist[i] !== unpack192(gpu.dist, i * 6)) {
+      distMismatches++;
+      if (!first) first = { kind: 'dist', kangaroo: i, expected: cpu.dist[i].toString(), actual: unpack192(gpu.dist, i * 6).toString() };
+    }
+  }
+  const cpuKeys = cpu._validationDps.map(cpuDpKey).sort();
+  const gpuKeys = [];
+  for (let i = 0; i < gpu.dpCount; i++) gpuKeys.push(gpuDpKey(gpu.dpWords, i * 16));
+  gpuKeys.sort();
+  const dpMismatch = cpuKeys.length !== gpuKeys.length || cpuKeys.some((v, i) => v !== gpuKeys[i]);
+  return {
+    pointMismatches, distMismatches, dpMismatch, first,
+    cpuDps: cpuKeys.length, gpuDps: gpuKeys.length,
+    rawDpCount: gpu.rawDpCount, status: gpu.status,
+    arithmeticOverflow: gpu.arithmeticOverflow, invalidJump: gpu.invalidJump,
+    pass: pointMismatches === 0 && distMismatches === 0 && !dpMismatch
+  };
+}
+
+// ---------------------------------------------------------------- worker harness
+function spawnWorker() {
+  const w = new Worker('./gpu-worker.js', { type: 'module' });
+  activeWorkers.add(w);
+  const queue = [];
+  const waiters = [];
+  w.onmessage = e => {
+    const m = e.data || {};
+    const idx = waiters.findIndex(x => x.pred(m));
+    if (idx >= 0) waiters.splice(idx, 1)[0].resolve(m);
+    else queue.push(m);
+  };
+  w.onerror = e => {
+    const idx = waiters.findIndex(x => x.pred({ type: 'error', error: e.message }));
+    if (idx >= 0) waiters.splice(idx, 1)[0].resolve({ type: 'error', error: e.message });
+    else queue.push({ type: 'error', error: e.message || 'worker error' });
+  };
+  return {
+    worker: w,
+    send: msg => w.postMessage(msg),
+    waitFor(pred, { timeoutMs = 60000, desc = 'message' } = {}) {
+      const qi = queue.findIndex(pred);
+      if (qi >= 0) return Promise.resolve(queue.splice(qi, 1)[0]);
+      return new Promise((resolve, reject) => {
+        const t = setTimeout(() => {
+          const i = waiters.findIndex(x => x.pred === myPred);
+          if (i >= 0) waiters.splice(i, 1);
+          reject(new Error(`timeout waiting for ${desc}; queued types: ${queue.map(m => m.type).join(',')}`));
+        }, timeoutMs);
+        const myPred = m => { if (pred(m)) { clearTimeout(t); resolve(m); return true; } return false; };
+        waiters.push({ pred: myPred });
+      });
+    },
+    terminate: () => {
+      if (activeWorkers.has(w)) {
+        w.terminate();
+        activeWorkers.delete(w);
+      }
+    },
+    queue
+  };
+}
+
+function makeWorkerConfig({ dpBits, fixedRounds, shaderText } = {}) {
+  const cfg = {
+    puzzle: PUZZLE,
+    targetPubkey: TARGET_PUBKEY,
+    intervalStart: A.toString(),
+    intervalWidth: W.toString(),
+    spacing: SPACING.toString(),
+    meanJump: MEAN_JUMP.toString(),
+    herdSize: HERD_SIZE,
+    dpBits,
+    fingerprint: CONFIG_FINGERPRINT
+  };
+  if (fixedRounds) cfg.testFixedBatchRounds = fixedRounds;
+  const init = { type: 'init', config: cfg, herdId: 0, snapshot: null };
+  if (shaderText !== undefined) init.shaderText = shaderText;
+  return init;
+}
+function makeKangConfig(dpBits, herdId = 0) {
+  return {
+    A, W,
+    Q: EC.fromCompressed(TARGET_PUBKEY),
+    dpBits,
+    herdSize: HERD_SIZE,
+    herdId,
+    jumps: globalThis.__testJumps,
+    spacing: SPACING
+  };
+}
+function referenceAfter(jumpedTarget, dpBits, fixedRounds) {
+  const k = new Kangaroo(makeKangConfig(dpBits));
+  while (k.jumped < BigInt(jumpedTarget)) k.step(fixedRounds);
+  if (k.jumped !== BigInt(jumpedTarget)) {
+    throw new Error(`reference replay misaligned: ${k.jumped} vs ${jumpedTarget}`);
+  }
+  return k;
+}
+function verifyDp(dp) {
+  const base = BigInt(dp.index) * SPACING;
+  const d = BigInt(dp.dist);
+  const shapeOk = /^[0-9a-f]{64}$/.test(dp.x)
+    && Number.isInteger(dp.index) && dp.index >= 0 && dp.index < HERD_SIZE
+    && dp.tame === (dp.index % 2 === 0)
+    && /^\d+$/.test(dp.dist);
+  let posOk = false;
+  if (shapeOk) {
+    if (dp.tame) {
+      const p = EC.pmul(EC.pnew(), (W / 2n) + base + d);
+      posOk = EC.toHex(p.x) === dp.x;
+    } else {
+      const Qp = EC.padd(
+        EC.pnew(),
+        EC.fromCompressed(TARGET_PUBKEY),
+        EC.pneg(EC.pnew(), EC.pmul(EC.pnew(), A))
+      );
+      const p = EC.padd(EC.pnew(), Qp, EC.pmul(EC.pnew(), base + d));
+      posOk = EC.toHex(p.x) === dp.x;
+    }
+  }
+  return shapeOk && posOk;
+}
+function patchShader(src, from, to, label) {
+  const count = src.split(from).length - 1;
+  if (count !== 1) throw new Error(`${label}: expected exactly one occurrence, found ${count}`);
+  return src.replace(from, to);
+}
+
+// ---------------------------------------------------------------- main suite
+$('run').addEventListener('click', async () => {
+  $('run').disabled = true;
+  logLines.length = 0;
+  $('log').textContent = '';
+  let device = null;
+  let intentionalDestroy = false;
+  let lostSignal = new Promise(() => { });
+  try {
+    if (!window.isSecureContext) throw new Error('Page must be served from localhost (secure context).');
+    if (!navigator.gpu) throw new Error('navigator.gpu is unavailable in this browser/profile.');
+    if (HERD_SIZE !== 1024) throw new Error(`Unexpected HERD_SIZE=${HERD_SIZE}`);
+
+    log('Requesting WebGPU adapter...');
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) throw new Error('No WebGPU adapter returned.');
+    const inf = adapter.info || {};
+    log({
+      adapter: {
+        vendor: inf.vendor || 'unknown', architecture: inf.architecture || 'unknown',
+        device: inf.device || 'unknown', description: inf.description || 'unknown'
+      },
+      limits: {
+        maxComputeInvocationsPerWorkgroup: adapter.limits.maxComputeInvocationsPerWorkgroup,
+        maxComputeWorkgroupStorageSize: adapter.limits.maxComputeWorkgroupStorageSize,
+        maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize,
+        maxBufferSize: adapter.limits.maxBufferSize
+      }
+    });
+    if (adapter.limits.maxComputeInvocationsPerWorkgroup < 64) throw new Error('Workgroup size 64 not supported.');
+    if (adapter.limits.maxComputeWorkgroupStorageSize < 6400) throw new Error('Insufficient workgroup storage.');
+
+    let lostResolve;
+    lostSignal = new Promise(resolve => { lostResolve = resolve; });
+    device = await adapter.requestDevice();
+    device.lost.then(info => {
+      if (!intentionalDestroy) {
+        lostResolve({ reason: info.reason || 'unknown', message: info.message || '' });
+        log(`DEVICE LOST: ${info.reason || 'unknown'}`);
+      }
+    });
+
+    const jumps = await buildJumpTable(JUMP_SEED, MEAN_JUMP);
+    globalThis.__testJumps = jumps;
+    const Q = EC.fromCompressed(TARGET_PUBKEY);
+    if (EC.compressed(Q).toLowerCase() !== TARGET_PUBKEY.toLowerCase()) {
+      throw new Error('Target pubkey round-trip failed');
+    }
+    const v1Response = await fetch('./engine/kangaroo.gpu-worker-v1.wgsl', { cache: 'no-store' });
+    if (!v1Response.ok) throw new Error(`V1 shader fetch failed: ${v1Response.status}`);
+    const v1Source = await v1Response.text();
+
+    // ============================ A. direct-kernel tests =====================
+    setStatus('A1: direct CPU/GPU parity (real V1 kernel, herd 1024, 32 rounds)...');
+    const built = await compileShader(device, 'kangaroo.gpu-worker-v1', v1Source);
+    if (!check(built.ok, 'A0 V1 shader compiles and validates')) {
+      throw new Error('V1 shader failed to compile; cannot continue.');
+    }
+
+    const cfgA1 = { A, W, Q, dpBits: 8, herdSize: 1024, herdId: 0, jumps, spacing: SPACING };
+    const cpuA1 = new Kangaroo(cfgA1);
+    const initialA1 = new Kangaroo(cfgA1);
+    cpuA1._validationDps = cpuA1.step(32);
+    const gpuA1 = await dispatchV1(device, built.pipeline, cfgA1, jumps, initialA1, 32, 8192, lostSignal);
+    const cmpA1 = compareState(cpuA1, gpuA1, cfgA1);
+    check(cmpA1.pass, 'A1 direct kernel parity (points, distances, DP sets)',
+      `cpuDps=${cmpA1.cpuDps} gpuDps=${cmpA1.gpuDps} pointMismatches=${cmpA1.pointMismatches} distMismatches=${cmpA1.distMismatches} rawDpCount=${cmpA1.rawDpCount} status=${cmpA1.status} first=${JSON.stringify(cmpA1.first)}`);
+
+    setStatus('A2: 128-bit carry boundary...');
+    const cfgA2 = { A, W, Q, dpBits: 8, herdSize: 32, herdId: 0, jumps, spacing: SPACING };
+    const cpuA2 = new Kangaroo(cfgA2);
+    const initialA2 = new Kangaroo(cfgA2);
+    for (let i = 0; i < 32; i++) { cpuA2.dist[i] = (1n << 128n) - 1n; initialA2.dist[i] = (1n << 128n) - 1n; }
+    cpuA2._validationDps = cpuA2.step(32);
+    const gpuA2 = await dispatchV1(device, built.pipeline, cfgA2, jumps, initialA2, 32, 2048, lostSignal);
+    const cmpA2 = compareState(cpuA2, gpuA2, cfgA2);
+    const crossed = cpuA2.dist.some(d => d > (1n << 128n));
+    check(cmpA2.pass && crossed, 'A2 128-bit carry boundary parity', JSON.stringify({ ...cmpA2, crossed }));
+
+    setStatus('A3: injected fallback edge (two zero denominators)...');
+    const cfgA3 = { A, W, Q, dpBits: 256, herdSize: 32, herdId: 0, jumps, spacing: SPACING };
+    const probe = new Kangaroo(cfgA3);
+    const firstJump = (probe.points[0].x[1] >>> 0) & 31;
+    const nextJump = (firstJump + 1) & 31;
+    const edgePoints = jumps.points.map(p => ({ x: Uint32Array.from(p.x), y: Uint32Array.from(p.y), inf: false }));
+    edgePoints[firstJump] = { x: Uint32Array.from(probe.points[0].x), y: Uint32Array.from(probe.points[0].y), inf: false };
+    edgePoints[nextJump] = { x: Uint32Array.from(probe.points[0].x), y: Uint32Array.from(probe.points[0].y), inf: false };
+    const edgeJumps = { sizes: jumps.sizes, points: edgePoints };
+    const edgeCfg = { ...cfgA3, jumps: edgeJumps };
+    const cpuA3 = new Kangaroo(edgeCfg);
+    const initialA3 = new Kangaroo(edgeCfg);
+    cpuA3._validationDps = cpuA3.step(1);
+    const gpuA3 = await dispatchV1(device, built.pipeline, edgeCfg, edgeJumps, initialA3, 1, 64, lostSignal);
+    const cmpA3 = compareState(cpuA3, gpuA3, edgeCfg);
+    check(cmpA3.pass, 'A3 fallback edge matches CPU (synthetic fixture)',
+      `forced=${firstJump},${nextJump} status=${gpuA3.status} rawDpCount=${gpuA3.rawDpCount} first=${JSON.stringify(cmpA3.first)}`);
+
+    setStatus('A4: 192-bit overflow probe...');
+    const cfgA4 = { A, W, Q, dpBits: 256, herdSize: 32, herdId: 0, jumps, spacing: SPACING };
+    const initialA4 = new Kangaroo(cfgA4);
+    for (let i = 0; i < 32; i++) initialA4.dist[i] = (1n << 192n) - 1n;
+    const gpuA4 = await dispatchV1(device, built.pipeline, cfgA4, jumps, initialA4, 1, 64, lostSignal);
+    check(gpuA4.arithmeticOverflow, 'A4 192-bit overflow sets dpCount bit 31',
+      `rawDpCount=${gpuA4.rawDpCount} status=${gpuA4.status} overflow=${gpuA4.arithmeticOverflow}`);
+
+    // ============================ B. worker tests ============================
+    setStatus('B1: worker soak (real Worker, fixed 32-round batches)...');
+    const w1 = spawnWorker();
+    w1.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32 }));
+    const ready1 = await w1.waitFor(m => m.type === 'ready', { desc: 'ready' });
+    check(ready1.gpu && ready1.gpu.enabled === true, 'B1 ready reports GPU enabled', JSON.stringify(ready1.gpu));
+    check(ready1.gpu.maxDps === 32768, 'B1 maxDps for dpBits=8 is 32768', String(ready1.gpu.maxDps));
+    check(ready1.restored === false && ready1.jumps === 0, 'B1 fresh ready jumps=0 restored=false');
+    w1.send({ type: 'resource-profile', profile: 'maximum' });
+    await w1.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack' });
+    w1.send({ type: 'start' });
+
+    const batches1 = [];
+    let prevJumps = 0;
+    let jumpCountOk = true, dpValidOk = true, dpTotal = 0;
+    for (let i = 0; i < 3; i++) {
+      const p = await w1.waitFor(m => m.type === 'progress', { desc: `progress ${i + 1}` });
+      if (p.jumps - prevJumps !== 32 * HERD_SIZE) jumpCountOk = false;
+      prevJumps = p.jumps;
+      for (const dp of p.dps) {
+        dpTotal++;
+        if (!verifyDp(dp)) dpValidOk = false;
+      }
+      batches1.push(p);
+    }
+    check(jumpCountOk, 'B1 every progress delta is exactly rounds x herd size',
+      batches1.map(p => p.jumps).join(','));
+    check(dpValidOk, 'B1 every DP record passes independent position verification', `${dpTotal} DPs`);
+    const allGpu = batches1.every(p => p.backend === 'gpu' && p.gpu && p.gpu.enabled);
+    check(allGpu, 'B1 all three batches actually executed on GPU', JSON.stringify(batches1.map(p => ({ backend: p.backend, gpu: p.gpu }))));
+    check(batches1.length === 3 && batches1[2].gpu && batches1[2].gpu.gpuBatches === 3, 'B1 GPU batch counter reached 3', JSON.stringify(batches1.map(p => p.gpu && p.gpu.gpuBatches)));
+
+    w1.send({ type: 'stop' });
+    const stopped1 = await w1.waitFor(m => m.type === 'stopped', { desc: 'stopped' });
+    const ref1 = referenceAfter(stopped1.snapshot.jumped, 8, 32);
+    check(JSON.stringify(stopped1.snapshot) === JSON.stringify(ref1.snapshot()),
+      'B1 final snapshot byte-identical to CPU reference', `jumped=${stopped1.snapshot.jumped}`);
+
+    // Per-batch DP set parity.
+    const refBatches = new Kangaroo(makeKangConfig(8));
+    let batchParityOk = true, batchParityDetail = '';
+    for (let i = 0; i < batches1.length; i++) {
+      const refDps = refBatches.step(32).map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
+      const gotDps = batches1[i].dps.map(dp => `${dp.index}|${dp.x}|${dp.dist}`).sort();
+      if (refDps.length !== gotDps.length || refDps.some((v, j) => v !== gotDps[j])) {
+        batchParityOk = false;
+        batchParityDetail = `batch ${i}: worker=${gotDps.length} cpu=${refDps.length}`;
+        break;
+      }
+    }
+    check(batchParityOk, 'B1 per-batch DP set parity vs CPU', batchParityDetail);
+
+    // Snapshot round-trip.
+    const s1 = stopped1.snapshot;
+    const rt = Kangaroo.fromSnapshot(makeKangConfig(8), s1).snapshot();
+    check(JSON.stringify(rt) === JSON.stringify(s1), 'B1 snapshot round-trips through fromSnapshot');
+    w1.terminate();
+
+    setStatus('B2: invalid-jump rollback (patched shader, real Worker)...');
+    const patchedInvalid = patchShader(
+      v1Source,
+      'if (laneEnabled && selectedIndex == 0xffffffffu) { atomicOr(&workerStatus, 1u); }',
+      'if (laneEnabled) { atomicOr(&workerStatus, 1u); }',
+      'invalid-jump patch'
+    );
+    const w2 = spawnWorker();
+    w2.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32, shaderText: patchedInvalid }));
+    const ready2 = await w2.waitFor(m => m.type === 'ready', { desc: 'ready w2' });
+    check(ready2.gpu && ready2.gpu.enabled === true, 'B2 patched shader still accepted at init', JSON.stringify(ready2.gpu));
+    w2.send({ type: 'resource-profile', profile: 'maximum' });
+    await w2.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w2' });
+    w2.send({ type: 'start' });
+    const batches2 = [];
+    for (let i = 0; i < 3; i++) {
+      batches2.push(await w2.waitFor(m => m.type === 'progress', { desc: `progress w2 ${i + 1}` }));
+    }
+    w2.send({ type: 'stop' });
+    const stopped2 = await w2.waitFor(m => m.type === 'stopped', { desc: 'stopped w2' });
+    const ref2 = referenceAfter(stopped2.snapshot.jumped, 8, 32);
+    check(JSON.stringify(stopped2.snapshot) === JSON.stringify(ref2.snapshot()),
+      'B2 invalid-jump flag forces rollback to exact CPU state', `jumped=${stopped2.snapshot.jumped}`);
+    const refB2 = new Kangaroo(makeKangConfig(8));
+    let rollbackDpOk = true;
+    for (const p of batches2) {
+      const refDps = refB2.step(32).map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
+      const gotDps = p.dps.map(dp => `${dp.index}|${dp.x}|${dp.dist}`).sort();
+      if (refDps.length !== gotDps.length || refDps.some((v, j) => v !== gotDps[j])) rollbackDpOk = false;
+    }
+    check(rollbackDpOk, 'B2 rollback batches emit CPU DP records only');
+    w2.terminate();
+
+    setStatus('B3: overflow rollback (patched shader, real Worker)...');
+    const patchedOverflow = patchShader(
+      v1Source,
+      'if (carry != 0u) { atomicOr(&dpCount, 0x80000000u); }',
+      'if (true) { atomicOr(&dpCount, 0x80000000u); }',
+      'overflow patch'
+    );
+    const w3 = spawnWorker();
+    w3.send(makeWorkerConfig({ dpBits: 8, fixedRounds: 32, shaderText: patchedOverflow }));
+    await w3.waitFor(m => m.type === 'ready', { desc: 'ready w3' });
+    w3.send({ type: 'resource-profile', profile: 'maximum' });
+    await w3.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w3' });
+    w3.send({ type: 'start' });
+    for (let i = 0; i < 3; i++) await w3.waitFor(m => m.type === 'progress', { desc: `progress w3 ${i + 1}` });
+    w3.send({ type: 'stop' });
+    const stopped3 = await w3.waitFor(m => m.type === 'stopped', { desc: 'stopped w3' });
+    const ref3 = referenceAfter(stopped3.snapshot.jumped, 8, 32);
+    check(JSON.stringify(stopped3.snapshot) === JSON.stringify(ref3.snapshot()),
+      'B3 overflow flag forces rollback to exact CPU state', `jumped=${stopped3.snapshot.jumped}`);
+    w3.terminate();
+
+    setStatus('B4: DP capacity rollback (dpBits=1, 130 rounds, maxDps 65536)...');
+    const w4 = spawnWorker();
+    w4.send(makeWorkerConfig({ dpBits: 1, fixedRounds: 130 }));
+    const ready4 = await w4.waitFor(m => m.type === 'ready', { desc: 'ready w4' });
+    check(ready4.gpu.maxDps === 65536, 'B4 maxDps for dpBits=1 is capped at 65536', String(ready4.gpu.maxDps));
+    w4.send({ type: 'resource-profile', profile: 'maximum' });
+    await w4.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w4' });
+    w4.send({ type: 'start' });
+    const p4 = await w4.waitFor(m => m.type === 'progress', { desc: 'progress w4', timeoutMs: 300000 });
+    w4.send({ type: 'stop' });
+    const stopped4 = await w4.waitFor(m => m.type === 'stopped', { desc: 'stopped w4' });
+    const ref4 = referenceAfter(stopped4.snapshot.jumped, 1, 130);
+    check(JSON.stringify(stopped4.snapshot) === JSON.stringify(ref4.snapshot()),
+      'B4 capacity overrun rolls back to exact CPU state', `jumped=${stopped4.snapshot.jumped}`);
+    const ref4Dps = new Kangaroo(makeKangConfig(1)).step(130)
+      .map(dp => `${dp.index}|${dp.x}|${dp.dist.toString()}`).sort();
+    const got4Dps = p4.dps.map(dp => `${dp.index}|${dp.x}|${dp.dist}`).sort();
+    check(got4Dps.length === ref4Dps.length && got4Dps.every((v, i) => v === ref4Dps[i]),
+      'B4 CPU fallback emits the full DP set (no partial GPU results)',
+      `worker=${got4Dps.length} cpu=${ref4Dps.length}`);
+    w4.terminate();
+
+    setStatus('B5: snapshot restore into a fresh Worker...');
+    const w5 = spawnWorker();
+    const init5 = makeWorkerConfig({ dpBits: 8, fixedRounds: 32 });
+    init5.snapshot = s1;
+    w5.send(init5);
+    const ready5 = await w5.waitFor(m => m.type === 'ready', { desc: 'ready w5' });
+    check(ready5.restored === true && BigInt(ready5.jumps) === BigInt(s1.jumped),
+      'B5 restored ready flags', `restored=${ready5.restored} jumps=${ready5.jumps}`);
+    w5.send({ type: 'resource-profile', profile: 'maximum' });
+    await w5.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w5' });
+    w5.send({ type: 'start' });
+    await w5.waitFor(m => m.type === 'progress', { desc: 'progress w5' });
+    w5.send({ type: 'stop' });
+    const stopped5 = await w5.waitFor(m => m.type === 'stopped', { desc: 'stopped w5' });
+    const cont5 = referenceAfter(stopped5.snapshot.jumped, 8, 32);
+    check(JSON.stringify(stopped5.snapshot) === JSON.stringify(cont5.snapshot()),
+      'B5 restored worker continues byte-identical to CPU', `jumped=${stopped5.snapshot.jumped}`);
+    w5.terminate();
+    // Give the browser/driver a moment to retire the terminated worker's GPU device.
+    await new Promise(resolve => setTimeout(resolve, 300));
+
+    setStatus('B6: stop behavior (production dpBits=26 config)...');
+    const w6 = spawnWorker();
+    w6.send(makeWorkerConfig({ dpBits: 26, fixedRounds: 64 }));
+    const ready6 = await w6.waitFor(m => m.type === 'ready', { desc: 'ready w6' });
+    check(ready6.gpu.enabled === true && ready6.gpu.maxDps === 64,
+      'B6 production dpBits=26 accepted, maxDps=64', JSON.stringify(ready6.gpu));
+    w6.send({ type: 'resource-profile', profile: 'balanced' });
+    await w6.waitFor(m => m.type === 'resource-profile', { desc: 'profile ack w6' });
+    w6.send({ type: 'start' });
+    await w6.waitFor(m => m.type === 'progress', { desc: 'progress w6' });
+    w6.send({ type: 'stop' });
+    const stopped6 = await w6.waitFor(m => m.type === 'stopped', { desc: 'stopped w6' });
+    check(stopped6.snapshot && /^1$/.test(stopped6.snapshot.version), 'B6 stopped carries a version-1 snapshot');
+    Kangaroo.fromSnapshot(makeKangConfig(26), stopped6.snapshot);
+    check(true, 'B6 stopped snapshot restores cleanly');
+    const quiet = await new Promise(resolve =>
+      setTimeout(() => resolve(w6.queue.filter(m => m.type === 'progress').length), 800));
+    check(quiet === 0, 'B6 no progress messages after stopped', `extras=${quiet}`);
+    w6.terminate();
+
+    // ------------------------------------------------------------------ done
+    const failedCount = results.filter(r => !r.ok).length;
+    log({
+      final: failedCount === 0 ? 'PASS' : 'FAIL',
+      passed: results.length - failedCount,
+      failed: failedCount,
+      note: 'Verified on this adapter only. This suite does not connect to any API and does not claim production readiness.',
+      results
+    });
+    window.__gpuWorkerTestResults = { results, pass: failedCount === 0 };
+    setStatus(failedCount === 0
+      ? 'SUCCESS: GPU Worker V1 browser suite passed on this adapter.'
+      : `FAILED: ${failedCount} check(s) failed - see log.`);
+  } catch (e) {
+    log({ error: String(e?.message || e), stack: e?.stack, results });
+    window.__gpuWorkerTestResults = { results, pass: false, error: String(e?.message || e) };
+    setStatus(`Error: ${e?.message || e}`);
+  } finally {
+    for (const worker of activeWorkers) {
+      try { worker.terminate(); } catch {}
+    }
+    activeWorkers.clear();
+    if (device) {
+      intentionalDestroy = true;
+      try { device.destroy(); } catch {}
+    }
+    $('run').disabled = false;
+  }
+});
+</script>
+</body>
+</html>

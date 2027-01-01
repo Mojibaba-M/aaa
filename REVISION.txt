@@ -1,0 +1,26 @@
+Puzzle140 source revision: r9
+Date: 2026-12-26
+Source baseline: uploaded Project source archive puzzle140-source-20261226-184835.zip
+Parent: r8
+
+Purpose: repair three Windows Surface validation test-harness defects exposed by
+the user's real r8 Surface run. No production CPU, Worker, D1 schema, app, or GPU
+execution code is changed in this revision.
+
+r9 test-harness corrections:
+- worker/test-d1-full-persistence.mjs now resolves canonical migrations relative
+  to its own file under worker/migrations, independent of the current directory.
+- worker/test-dp-collision.mjs now supplies the required deterministic batchId
+  when submitting its synthetic collision batch.
+- worker/test-dp-worker-restart.mjs now supplies the required deterministic
+  batchId when submitting its synthetic restart-test collision batch.
+
+Validation status:
+- Node syntax checks and archive/manifest integrity are checked in the review runtime.
+- The three corrected Miniflare tests cannot be executed in this Linux review
+  container because the archive contains the Windows-only workerd native binary.
+  They must be rerun on the user's Windows Surface. No PASS is claimed for them yet.
+- r8's successful Surface results remain valid for the tests that passed in that run.
+- GPU remains disabled; no Iris Xe compile/run or CPU/GPU parity is claimed.
+- No production API, remote D1, deployment, live DP submission, claim, signing,
+  or broadcast was performed.

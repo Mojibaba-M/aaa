@@ -1,0 +1,894 @@
+{
+  "version": 4,
+  "createdAt": "2026-12-25T13:19:04.144Z",
+  "settings": {
+    "version": 4,
+    "bits": 32,
+    "herdSize": 8,
+    "herdCount": 4,
+    "activeKangaroos": 32,
+    "dpBits": 8,
+    "maxRounds": 3600,
+    "trials": 9,
+    "masterSeed": "puzzle140-active-herd-gap-v4-20261225",
+    "layouts": [
+      {
+        "id": "contiguous-0",
+        "herdIds": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "interpretation": "contiguous baseline; span about 1 MEAN_JUMP"
+      },
+      {
+        "id": "translated-2",
+        "herdIds": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "interpretation": "same contiguous spacing, translated by 2 MEAN_JUMP"
+      },
+      {
+        "id": "gap-2",
+        "herdIds": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "interpretation": "non-contiguous active IDs; span about 1.72 MEAN_JUMP"
+      },
+      {
+        "id": "gap-4",
+        "herdIds": [
+          0,
+          4,
+          8,
+          12
+        ],
+        "interpretation": "non-contiguous active IDs; span about 3.22 MEAN_JUMP"
+      }
+    ],
+    "note": "Same trial secret and jump table across layouts. Balanced order. Capped rows are right-censored, not treated as exact solve costs."
+  },
+  "scale": {
+    "A": "2147483648",
+    "W": "2147483648",
+    "sqrtW": "46340",
+    "spacing": "11585",
+    "meanJump": "370720",
+    "meanJumpOverSpacing": 32
+  },
+  "results": [
+    {
+      "trial": 1,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 77696,
+      "dps": 278,
+      "rounds": 304,
+      "maxRounds": 3600,
+      "seconds": 8.9088419
+    },
+    {
+      "trial": 1,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 173568,
+      "dps": 639,
+      "rounds": 678,
+      "maxRounds": 3600,
+      "seconds": 33.93888569999999
+    },
+    {
+      "trial": 1,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 57344,
+      "dps": 229,
+      "rounds": 224,
+      "maxRounds": 3600,
+      "seconds": 11.276367699999987
+    },
+    {
+      "trial": 1,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 144384,
+      "dps": 577,
+      "rounds": 564,
+      "maxRounds": 3600,
+      "seconds": 28.480451000000002
+    },
+    {
+      "trial": 2,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 127936,
+      "dps": 495,
+      "rounds": 500,
+      "maxRounds": 3600,
+      "seconds": 25.09047389999998
+    },
+    {
+      "trial": 2,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 110336,
+      "dps": 412,
+      "rounds": 431,
+      "maxRounds": 3600,
+      "seconds": 21.6966057
+    },
+    {
+      "trial": 2,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 133184,
+      "dps": 536,
+      "rounds": 521,
+      "maxRounds": 3600,
+      "seconds": 26.18099579999999
+    },
+    {
+      "trial": 2,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 65280,
+      "dps": 286,
+      "rounds": 255,
+      "maxRounds": 3600,
+      "seconds": 12.863605299999996
+    },
+    {
+      "trial": 3,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 15232,
+      "dps": 59,
+      "rounds": 60,
+      "maxRounds": 3600,
+      "seconds": 3.0906253000000143
+    },
+    {
+      "trial": 3,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 89728,
+      "dps": 329,
+      "rounds": 351,
+      "maxRounds": 3600,
+      "seconds": 17.658196299999982
+    },
+    {
+      "trial": 3,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 124800,
+      "dps": 478,
+      "rounds": 488,
+      "maxRounds": 3600,
+      "seconds": 24.627501799999997
+    },
+    {
+      "trial": 3,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 18944,
+      "dps": 76,
+      "rounds": 74,
+      "maxRounds": 3600,
+      "seconds": 3.6530361000000267
+    },
+    {
+      "trial": 4,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 57152,
+      "dps": 182,
+      "rounds": 224,
+      "maxRounds": 3600,
+      "seconds": 11.329431200000021
+    },
+    {
+      "trial": 4,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 14848,
+      "dps": 51,
+      "rounds": 58,
+      "maxRounds": 3600,
+      "seconds": 2.9596321999999926
+    },
+    {
+      "trial": 4,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 19264,
+      "dps": 69,
+      "rounds": 76,
+      "maxRounds": 3600,
+      "seconds": 3.7794006999999983
+    },
+    {
+      "trial": 4,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 47872,
+      "dps": 188,
+      "rounds": 187,
+      "maxRounds": 3600,
+      "seconds": 9.501780200000008
+    },
+    {
+      "trial": 5,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 114816,
+      "dps": 469,
+      "rounds": 449,
+      "maxRounds": 3600,
+      "seconds": 22.318690199999953
+    },
+    {
+      "trial": 5,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 353024,
+      "dps": 1500,
+      "rounds": 1379,
+      "maxRounds": 3600,
+      "seconds": 69.51762430000002
+    },
+    {
+      "trial": 5,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 149760,
+      "dps": 624,
+      "rounds": 585,
+      "maxRounds": 3600,
+      "seconds": 29.5318836
+    },
+    {
+      "trial": 5,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 119744,
+      "dps": 450,
+      "rounds": 468,
+      "maxRounds": 3600,
+      "seconds": 23.287626300000003
+    },
+    {
+      "trial": 6,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 140288,
+      "dps": 541,
+      "rounds": 548,
+      "maxRounds": 3600,
+      "seconds": 27.586691499999958
+    },
+    {
+      "trial": 6,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 146240,
+      "dps": 563,
+      "rounds": 572,
+      "maxRounds": 3600,
+      "seconds": 28.708427499999992
+    },
+    {
+      "trial": 6,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 132608,
+      "dps": 478,
+      "rounds": 518,
+      "maxRounds": 3600,
+      "seconds": 26.25509250000003
+    },
+    {
+      "trial": 6,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 97408,
+      "dps": 402,
+      "rounds": 381,
+      "maxRounds": 3600,
+      "seconds": 19.172011800000035
+    },
+    {
+      "trial": 7,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 119296,
+      "dps": 449,
+      "rounds": 466,
+      "maxRounds": 3600,
+      "seconds": 23.498016199999956
+    },
+    {
+      "trial": 7,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 73152,
+      "dps": 310,
+      "rounds": 286,
+      "maxRounds": 3600,
+      "seconds": 14.445387499999953
+    },
+    {
+      "trial": 7,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 73088,
+      "dps": 292,
+      "rounds": 286,
+      "maxRounds": 3600,
+      "seconds": 14.359176499999943
+    },
+    {
+      "trial": 7,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 73088,
+      "dps": 280,
+      "rounds": 286,
+      "maxRounds": 3600,
+      "seconds": 14.413899399999995
+    },
+    {
+      "trial": 8,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 252032,
+      "dps": 934,
+      "rounds": 985,
+      "maxRounds": 3600,
+      "seconds": 49.85980670000007
+    },
+    {
+      "trial": 8,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 427264,
+      "dps": 1674,
+      "rounds": 1669,
+      "maxRounds": 3600,
+      "seconds": 86.32808840000001
+    },
+    {
+      "trial": 8,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 91136,
+      "dps": 356,
+      "rounds": 356,
+      "maxRounds": 3600,
+      "seconds": 17.815883499999995
+    },
+    {
+      "trial": 8,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 91008,
+      "dps": 379,
+      "rounds": 356,
+      "maxRounds": 3600,
+      "seconds": 18.04738429999992
+    },
+    {
+      "trial": 9,
+      "layout": "contiguous-0",
+      "herdIds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved": true,
+      "jumps": 6336,
+      "dps": 34,
+      "rounds": 25,
+      "maxRounds": 3600,
+      "seconds": 1.1897073999999557
+    },
+    {
+      "trial": 9,
+      "layout": "gap-2",
+      "herdIds": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "solved": true,
+      "jumps": 6272,
+      "dps": 31,
+      "rounds": 25,
+      "maxRounds": 3600,
+      "seconds": 1.286813400000101
+    },
+    {
+      "trial": 9,
+      "layout": "gap-4",
+      "herdIds": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "solved": true,
+      "jumps": 21760,
+      "dps": 92,
+      "rounds": 85,
+      "maxRounds": 3600,
+      "seconds": 4.306055300000008
+    },
+    {
+      "trial": 9,
+      "layout": "translated-2",
+      "herdIds": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "solved": true,
+      "jumps": 88064,
+      "dps": 367,
+      "rounds": 344,
+      "maxRounds": 3600,
+      "seconds": 17.158030700000005
+    }
+  ],
+  "updatedAt": "2026-12-25T13:32:48.388Z",
+  "summary": {
+    "groups": [
+      {
+        "layout": "contiguous-0",
+        "herdIds": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "spanInMeanJumps": 0.96875,
+        "solved": 9,
+        "trials": 9,
+        "capped": 0,
+        "medianSolvedJumps": 114816,
+        "meanSolvedJumps": 101198.22222222222
+      },
+      {
+        "layout": "translated-2",
+        "herdIds": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "spanInMeanJumps": 0.96875,
+        "solved": 9,
+        "trials": 9,
+        "capped": 0,
+        "medianSolvedJumps": 88064,
+        "meanSolvedJumps": 82865.77777777778
+      },
+      {
+        "layout": "gap-2",
+        "herdIds": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "spanInMeanJumps": 1.71875,
+        "solved": 9,
+        "trials": 9,
+        "capped": 0,
+        "medianSolvedJumps": 110336,
+        "meanSolvedJumps": 154936.88888888888
+      },
+      {
+        "layout": "gap-4",
+        "herdIds": [
+          0,
+          4,
+          8,
+          12
+        ],
+        "spanInMeanJumps": 3.21875,
+        "solved": 9,
+        "trials": 9,
+        "capped": 0,
+        "medianSolvedJumps": 91136,
+        "meanSolvedJumps": 89216
+      }
+    ],
+    "paired": [
+      {
+        "layout": "translated-2",
+        "pairedTrials": 9,
+        "bothSolved": 9,
+        "targetWinsAmongBothSolved": 5,
+        "targetLossesAmongBothSolved": 4,
+        "baselineOnly": 0,
+        "targetOnly": 0,
+        "bothCapped": 0,
+        "targetSlowerIncludingCensored": 4,
+        "targetNoSlowerIncludingCensored": 5,
+        "medianRatioWhenBothSolved": 0.8376259798432251,
+        "geometricMeanRatioWhenBothSolved": 1.091531218069065,
+        "comparisons": [
+          {
+            "trial": 1,
+            "outcome": "target-slower",
+            "ratio": 1.85831960461285
+          },
+          {
+            "trial": 2,
+            "outcome": "target-faster",
+            "ratio": 0.5102551275637819
+          },
+          {
+            "trial": 3,
+            "outcome": "target-slower",
+            "ratio": 1.2436974789915967
+          },
+          {
+            "trial": 4,
+            "outcome": "target-faster",
+            "ratio": 0.8376259798432251
+          },
+          {
+            "trial": 5,
+            "outcome": "target-slower",
+            "ratio": 1.0429208472686733
+          },
+          {
+            "trial": 6,
+            "outcome": "target-faster",
+            "ratio": 0.6943430656934306
+          },
+          {
+            "trial": 7,
+            "outcome": "target-faster",
+            "ratio": 0.6126609442060086
+          },
+          {
+            "trial": 8,
+            "outcome": "target-faster",
+            "ratio": 0.3610970035551041
+          },
+          {
+            "trial": 9,
+            "outcome": "target-slower",
+            "ratio": 13.8989898989899
+          }
+        ]
+      },
+      {
+        "layout": "gap-2",
+        "pairedTrials": 9,
+        "bothSolved": 9,
+        "targetWinsAmongBothSolved": 4,
+        "targetLossesAmongBothSolved": 5,
+        "baselineOnly": 0,
+        "targetOnly": 0,
+        "bothCapped": 0,
+        "targetSlowerIncludingCensored": 5,
+        "targetNoSlowerIncludingCensored": 4,
+        "medianRatioWhenBothSolved": 1.04242700729927,
+        "geometricMeanRatioWhenBothSolved": 1.2875517830178327,
+        "comparisons": [
+          {
+            "trial": 1,
+            "outcome": "target-slower",
+            "ratio": 2.2339373970345964
+          },
+          {
+            "trial": 2,
+            "outcome": "target-faster",
+            "ratio": 0.8624312156078039
+          },
+          {
+            "trial": 3,
+            "outcome": "target-slower",
+            "ratio": 5.890756302521009
+          },
+          {
+            "trial": 4,
+            "outcome": "target-faster",
+            "ratio": 0.2597984322508399
+          },
+          {
+            "trial": 5,
+            "outcome": "target-slower",
+            "ratio": 3.0746934225195095
+          },
+          {
+            "trial": 6,
+            "outcome": "target-slower",
+            "ratio": 1.04242700729927
+          },
+          {
+            "trial": 7,
+            "outcome": "target-faster",
+            "ratio": 0.6131974248927039
+          },
+          {
+            "trial": 8,
+            "outcome": "target-slower",
+            "ratio": 1.6952767902488572
+          },
+          {
+            "trial": 9,
+            "outcome": "target-faster",
+            "ratio": 0.98989898989899
+          }
+        ]
+      },
+      {
+        "layout": "gap-4",
+        "pairedTrials": 9,
+        "bothSolved": 9,
+        "targetWinsAmongBothSolved": 5,
+        "targetLossesAmongBothSolved": 4,
+        "baselineOnly": 0,
+        "targetOnly": 0,
+        "bothCapped": 0,
+        "targetSlowerIncludingCensored": 4,
+        "targetNoSlowerIncludingCensored": 5,
+        "medianRatioWhenBothSolved": 0.9452554744525548,
+        "geometricMeanRatioWhenBothSolved": 1.0794884820982569,
+        "comparisons": [
+          {
+            "trial": 1,
+            "outcome": "target-faster",
+            "ratio": 0.7380560131795717
+          },
+          {
+            "trial": 2,
+            "outcome": "target-slower",
+            "ratio": 1.0410205102551275
+          },
+          {
+            "trial": 3,
+            "outcome": "target-slower",
+            "ratio": 8.193277310924369
+          },
+          {
+            "trial": 4,
+            "outcome": "target-faster",
+            "ratio": 0.3370660694288914
+          },
+          {
+            "trial": 5,
+            "outcome": "target-slower",
+            "ratio": 1.3043478260869565
+          },
+          {
+            "trial": 6,
+            "outcome": "target-faster",
+            "ratio": 0.9452554744525548
+          },
+          {
+            "trial": 7,
+            "outcome": "target-faster",
+            "ratio": 0.6126609442060086
+          },
+          {
+            "trial": 8,
+            "outcome": "target-faster",
+            "ratio": 0.361604875571356
+          },
+          {
+            "trial": 9,
+            "outcome": "target-slower",
+            "ratio": 3.4343434343434343
+          }
+        ]
+      }
+    ]
+  }
+}

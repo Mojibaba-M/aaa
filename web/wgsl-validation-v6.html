@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle140 WebGPU Validation V6</title>
+<style>
+:root { color-scheme: dark; font: 16px/1.5 system-ui, Segoe UI, sans-serif; background:#10151d; color:#e7edf5; }
+body { margin:0; padding:24px; }
+main { max-width:1000px; margin:auto; }
+h1 { font-size:1.55rem; margin:0 0 8px; }
+p { color:#b9c5d3; }
+button { padding:11px 18px; border:0; border-radius:8px; background:#3277c8; color:white; font-weight:700; font-size:1rem; cursor:pointer; }
+button:disabled { opacity:.55; cursor:wait; }
+.status { margin:16px 0; padding:12px 14px; border:1px solid #344357; border-radius:9px; background:#172130; }
+pre { direction:ltr; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; background:#090e15; border:1px solid #263446; border-radius:9px; padding:14px; min-height:240px; font:13px/1.5 Consolas, monospace; }
+.small { font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Puzzle140 WebGPU Validation V6</h1>
+<p>این صفحه فقط Shader را کامپایل می‌کند و یک آزمایش تطبیق CPU/GPU مستقل اجرا می‌کند. موتور اصلی، تنظیمات، IndexedDB، D1 و API تغییر نمی‌کنند.</p>
+<div class="status" id="status">آماده اجرا. سرور محلی باید روشن باشد و WebGPU در مرورگر در دسترس باشد.</div>
+<button id="run">اجرای اعتبارسنجی GPU</button>
+<p class="small">آزمایش با ۳۲ کانگورو، ۳۲ دور، DP_BITS=4 و دو شناسه Herd (۰ و ۸) اجرا می‌شود. هیچ DP به سرور ارسال نمی‌شود.</p>
+<pre id="log">گزارش هنوز تولید نشده است.</pre>
+</main>
+<script type="module">
+import { Kangaroo, buildJumpTable } from './engine/kangaroo.js';
+import * as EC from './engine/ec.js';
+const $ = id => document.getElementById(id);
+const logLines = [];
+function log(v='') { logLines.push(typeof v === 'string' ? v : JSON.stringify(v, null, 2)); $('log').textContent = logLines.join('\n'); }
+function setStatus(v) { $('status').textContent = v; }
+function hexFromLimbs(words) { let s=''; for(let i=7;i>=0;i--) s += (words[i]>>>0).toString(16).padStart(8,'0'); return s; }
+function bigintToWords(n,count) { const a=new Uint32Array(count); let v=BigInt(n); for(let i=0;i<count;i++){a[i]=Number(v&0xffffffffn);v>>=32n;} if(v!==0n) throw new Error('Integer does not fit buffer'); return a; }
+function packPoints(points) { const a=new Uint32Array(points.length*16); points.forEach((p,i)=>{a.set(p.x,i*16);a.set(p.y,i*16+8);}); return a; }
+function packDistances(values) { const a=new Uint32Array(values.length*6); values.forEach((v,i)=>a.set(bigintToWords(v,6),i*6)); return a; }
+function unpack192(words,off) { let n=0n; for(let i=5;i>=0;i--) n=(n<<32n)|BigInt(words[off+i]>>>0); return n; }
+function cpuDpKey(dp) { return `${dp.index}|${dp.x}|${dp.dist.toString()}|${dp.yParity}`; }
+function gpuDpKey(words,off) { return `${words[off+14]}|${hexFromLimbs(words.subarray(off,off+8))}|${unpack192(words,off+8)}|${words[off+15]}`; }
+function makeBuffer(device,data,usage) { const b=device.createBuffer({size:data.byteLength,usage:usage|GPUBufferUsage.COPY_DST}); device.queue.writeBuffer(b,0,data); return b; }
+async function readBuffer(device,source,size) { const b=device.createBuffer({size,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}); const e=device.createCommandEncoder(); e.copyBufferToBuffer(source,0,b,0,size); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); const copy=b.getMappedRange().slice(0); b.unmap(); b.destroy(); return copy; }
+async function compileShader(device,label,source) {
+  const module=device.createShaderModule({label,code:source});
+  const info=await module.getCompilationInfo();
+  const errors=info.messages.filter(m=>m.type==='error');
+  log(`${label}: ${errors.length} error(s), ${info.messages.filter(m=>m.type==='warning').length} warning(s)`);
+  for(const m of info.messages) if(m.type!=='info') log(`  ${m.type} line ${m.lineNum}:${m.linePos} ${m.message}`);
+  if(errors.length) return {ok:false,module};
+  device.pushErrorScope('validation');
+  let pipeline=null;
+  try { pipeline=device.createComputePipeline({label:`${label} pipeline`,layout:'auto',compute:{module,entryPoint:'main'}}); }
+  catch(e) { log(`${label} pipeline creation: ${e.message}`); }
+  const scopeError=await device.popErrorScope();
+  if(scopeError) log(`${label} pipeline validation: ${scopeError.message}`);
+  return {ok:!!pipeline&&!scopeError,module,pipeline};
+}
+async function runParity(device,pipeline,herdId) {
+  const A=1n<<21n, W=1n<<21n, spacing=1448n/4n, kangaroos=32, rounds=32, maxDps=2048;
+  const secret=A+987654n;
+  const Q=EC.pmul(EC.pnew(),secret);
+  const jumps=await buildJumpTable(`puzzle140-wgsl-parity-v6-herd-${herdId}`,BigInt(kangaroos)*spacing);
+  const cfg={A,W,Q,dpBits:4,herdSize:kangaroos,herdId,jumps,spacing};
+  const cpu=new Kangaroo(cfg);
+  const cpuDps=cpu.step(rounds).map(cpuDpKey).sort();
+  const initial=new Kangaroo(cfg);
+  const pointsData=packPoints(initial.points), distData=packDistances(initial.dist);
+  const jumpPointsData=packPoints(jumps.points), jumpSizesData=packDistances(jumps.sizes);
+  const paramsData=new Uint32Array([cfg.dpBits,rounds,kangaroos,maxDps]);
+  const dpOutData=new Uint32Array(maxDps*16), dpCountData=new Uint32Array([0]);
+  const pointsB=makeBuffer(device,pointsData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const distB=makeBuffer(device,distData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const jumpPointsB=makeBuffer(device,jumpPointsData,GPUBufferUsage.STORAGE);
+  const jumpSizesB=makeBuffer(device,jumpSizesData,GPUBufferUsage.STORAGE);
+  const dpOutB=makeBuffer(device,dpOutData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const dpCountB=makeBuffer(device,dpCountData,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const paramsB=makeBuffer(device,paramsData,GPUBufferUsage.UNIFORM);
+  const bg=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+    {binding:0,resource:{buffer:pointsB}},{binding:1,resource:{buffer:distB}},
+    {binding:2,resource:{buffer:jumpPointsB}},{binding:3,resource:{buffer:jumpSizesB}},
+    {binding:4,resource:{buffer:dpOutB}},{binding:5,resource:{buffer:dpCountB}},
+    {binding:6,resource:{buffer:paramsB}}
+  ]});
+  const enc=device.createCommandEncoder(), pass=enc.beginComputePass();
+  pass.setPipeline(pipeline); pass.setBindGroup(0,bg); pass.dispatchWorkgroups(Math.ceil(kangaroos/16)); pass.end();
+  device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone();
+  const [pRaw,dRaw,dpRaw,countRaw]=await Promise.all([
+    readBuffer(device,pointsB,pointsData.byteLength),readBuffer(device,distB,distData.byteLength),
+    readBuffer(device,dpOutB,dpOutData.byteLength),readBuffer(device,dpCountB,4)
+  ]);
+  const gp=new Uint32Array(pRaw), gd=new Uint32Array(dRaw), go=new Uint32Array(dpRaw), count=new Uint32Array(countRaw)[0];
+  if(count>maxDps) throw new Error(`DP output overflow ${count}/${maxDps}`);
+  let pointMismatches=0,distMismatches=0,firstMismatch=null;
+  for(let i=0;i<kangaroos;i++) {
+    for(let limb=0;limb<16;limb++) {
+      const expected=limb<8?cpu.points[i].x[limb]:cpu.points[i].y[limb-8], actual=gp[i*16+limb];
+      if((expected>>>0)!==(actual>>>0)){pointMismatches++;if(!firstMismatch)firstMismatch={kind:'point',kangaroo:i,limb,expected:expected>>>0,actual:actual>>>0};}
+    }
+    const expectedDist=cpu.dist[i], actualDist=unpack192(gd,i*6);
+    if(expectedDist!==actualDist){distMismatches++;if(!firstMismatch)firstMismatch={kind:'distance',kangaroo:i,expected:expectedDist.toString(),actual:actualDist.toString()};}
+  }
+  const gpuDps=[]; for(let i=0;i<count;i++) gpuDps.push(gpuDpKey(go,i*16)); gpuDps.sort();
+  const dpMismatch=cpuDps.length!==gpuDps.length||cpuDps.some((v,i)=>v!==gpuDps[i]);
+  for(const b of [pointsB,distB,jumpPointsB,jumpSizesB,dpOutB,dpCountB,paramsB]) b.destroy();
+  return {herdId,kangaroos,rounds,cpuDpCount:cpuDps.length,gpuDpCount:count,pointMismatches,distMismatches,dpMismatch,firstMismatch,pass:pointMismatches===0&&distMismatches===0&&!dpMismatch};
+}
+$('run').addEventListener('click',async()=>{
+  $('run').disabled=true; logLines.length=0; $('log').textContent='';
+  let device;
+  try {
+    if(!window.isSecureContext) throw new Error('صفحه باید از localhost باز شود.');
+    if(!navigator.gpu) throw new Error('navigator.gpu در این مرورگر/پروفایل در دسترس نیست.');
+    setStatus('در حال درخواست GPU adapter ...');
+    const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+    if(!adapter) throw new Error('هیچ WebGPU adapter پیدا نشد.');
+    const inf=adapter.info||{}; log({adapter:{vendor:inf.vendor||'unknown',architecture:inf.architecture||'unknown',device:inf.device||'unknown',description:inf.description||'unknown'}});
+    device=await adapter.requestDevice();
+    const [originalResponse,candidateResponse]=await Promise.all([
+      fetch('./engine/kangaroo.wgsl',{cache:'no-store'}),fetch('./engine/kangaroo.validation.wgsl',{cache:'no-store'})
+    ]);
+    if(!originalResponse.ok||!candidateResponse.ok) throw new Error(`Shader fetch failed: original=${originalResponse.status}, candidate=${candidateResponse.status}`);
+    setStatus('در حال کامپایل Shader اصلی و نسخه کاندید ...');
+    const original=await compileShader(device,'original kangaroo.wgsl',await originalResponse.text());
+    const candidate=await compileShader(device,'candidate kangaroo.validation.wgsl',await candidateResponse.text());
+    if(!candidate.ok) throw new Error('Shader کاندید کامپایل یا pipeline validation را پاس نکرد. خطاها در گزارش آمده‌اند.');
+    const results=[];
+    for(const herdId of [0,8]) {
+      setStatus(`در حال مقایسه CPU/GPU برای Herd ${herdId} ...`);
+      const r=await runParity(device,candidate.pipeline,herdId); results.push(r); log(r);
+      if(!r.pass) throw new Error(`CPU/GPU parity failed for herd ${herdId}`);
+    }
+    const pass=results.every(r=>r.pass);
+    setStatus(pass?'موفق: نسخه کاندید کامپایل شد و هر دو آزمون CPU/GPU دقیقاً برابر بودند. هنوز به برنامه اصلی متصل نشده است.':'آزمایش تطبیق ناموفق بود.');
+    log({final:pass?'PASS':'FAIL',originalShaderCompiled:original.ok,candidateShaderCompiled:candidate.ok,cpuGpuParity:pass,productionFilesChanged:false,apiUsed:false});
+  } catch(e) { setStatus(`خطا: ${e.message}`); log(e?.stack||String(e)); }
+  finally { if(device) device.destroy(); $('run').disabled=false; }
+});
+</script>
+</body>
+</html>
