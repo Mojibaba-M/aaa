@@ -280,8 +280,9 @@ function loop() {
 
   try {
     const batchStartedAt = performance.now();
-    const rounds = fixedTestRounds !== null ? fixedTestRounds : batchJumps;
-    const dps = kang.step(rounds);
+    const dps = fixedTestRounds !== null
+      ? kang.step(fixedTestRounds)
+      : kang.step(batchJumps);
     const batchElapsedMs = Math.max(performance.now() - batchStartedAt, 0.05);
 
     jumps = Number(kang.jumped);
