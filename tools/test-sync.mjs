@@ -11,8 +11,8 @@ const flushSource = source.slice(start, end).trim();
 const logs = [];
 const saved = [];
 const requests = [];
-const dpA = { x: '1'.repeat(64), tame: true, index: 0, dist: '10' };
-const dpB = { x: '2'.repeat(64), tame: false, index: 1, dist: '20' };
+const dpA = { x: '1'.repeat(64), yParity: 0, herdId: 7, tame: true, index: 0, dist: '10' };
+const dpB = { x: '2'.repeat(64), yParity: 1, herdId: 7, tame: false, index: 1, dist: '20' };
 let responseQueue = [];
 let fetchCount = 0;
 
