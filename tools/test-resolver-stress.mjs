@@ -25,17 +25,23 @@ function findChrome() {
 }
 function freePort() { return new Promise((ok, fail) => { const s=createServer(); s.once('error',fail); s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>ok(p));}); }); }
 async function waitFor(fn,label,timeout=30000) { const end=Date.now()+timeout; let last; while(Date.now()<end){try{const v=await fn();if(v)return v;}catch(e){last=e;} await delay(100);} throw new Error(`Timeout: ${label}${last?': '+last.message:''}`); }
-async function startChrome(chrome,port) { const child=spawn(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--disable-component-update','--no-first-run','--no-default-browser-check','--remote-allow-origins=*',`--user-data-dir=${PROFILE}`,`--remote-debugging-port=${port}`,'about:blank'],{stdio:'ignore'}); child.on('error',()=>{}); await waitFor(async()=>{const r=await fetch(`http://127.0.0.1:${port}/json/version`).catch(()=>null);return r&&r.ok? r.json():null;},'Chrome DevTools'); return child; }
+async function startChrome(chrome,port) { const child=spawn(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--disable-component-update','--no-first-run','--no-default-browser-check','--remote-allow-origins=*',`--user-data-dir=${PROFILE}`,`--remote-debugging-port=${port}`,'about:blank'],{stdio:'ignore',detached:process.platform!=='win32'}); child.on('error',()=>{}); await waitFor(async()=>{const r=await fetch(`http://127.0.0.1:${port}/json/version`).catch(()=>null);return r&&r.ok? r.json():null;},'Chrome DevTools'); return child; }
 async function stopChrome(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise(resolve => child.once('exit', resolve));
-  child.kill('SIGTERM');
+  const signalGroup = name => {
+    if (process.platform !== 'win32' && child.pid) {
+      try { process.kill(-child.pid, name); return; } catch {}
+    }
+    try { child.kill(name); } catch {}
+  };
+  signalGroup('SIGTERM');
   const graceful = await Promise.race([
     exited.then(() => true),
     delay(2500).then(() => false)
   ]);
   if (!graceful) {
-    child.kill('SIGKILL');
+    signalGroup('SIGKILL');
     await Promise.race([exited, delay(5000)]);
   }
 }
