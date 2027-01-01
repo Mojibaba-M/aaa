@@ -2,19 +2,9 @@ name: Expanded regression suite
 
 on:
   pull_request:
-    paths:
-      - 'web/**'
-      - 'worker/**'
-      - 'tools/**'
-      - '.github/workflows/expanded-regression.yml'
   push:
     branches:
       - main
-    paths:
-      - 'web/**'
-      - 'worker/**'
-      - 'tools/**'
-      - '.github/workflows/expanded-regression.yml'
 
 concurrency:
   group: expanded-regression-${{ github.event.pull_request.number || github.ref }}
