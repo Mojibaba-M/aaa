@@ -41,7 +41,7 @@ const validAddrSource = extract(
 
 const validateSessionSource = extract(
   'function validateSession(s, herdSize = null)',
-  'async function boot()'
+  'function makeResolverFingerprint(config)'
 );
 
 const elements = new Map();
@@ -88,17 +88,22 @@ const testSnapshot = {
 
 const testDP = {
   x: '0'.repeat(64),
+  yParity: 0,
+  herdId: 7001,
   tame: true,
   index: 0,
   dist: '10'
 };
 
 const testSession = {
-  herdId: 7001,
-  token: 'local-test-token',
-  payout: '1BoatSLRHtKNngkdXEeobR76b53LETtpyT',
+  mode: 'local',
+  herdId: null,
+  token: null,
+  engineHerdId: 7001,
+  payout: '',
   fingerprint: 'test-fingerprint',
-  pending: [testDP],
+  queueCount: 1,
+  nextQueueChunkId: 1,
   inflightBatch: null,
   totalJumps: 120,
   dpCount: 1,
@@ -176,6 +181,10 @@ const sandbox = {
   dbPut: async (key, value) => {
     saved.set(key, structuredClone(value));
   },
+
+  dbQueueReadAll: async () => [structuredClone(testDP)],
+  initializeLocalResolver: async () => {},
+  replaySavedDPsIntoResolver: async () => {},
 
   apiGet: async () => {
     throw new Error('Simulated offline API');
@@ -270,8 +279,8 @@ async function main() {
   assert.equal(state.dbReady, true);
   assert.equal(state.sessionInvalid, false);
   assert.equal(state.configCompatible, true);
-  assert.equal(state.herdId, 7001);
-  assert.equal(state.token, 'local-test-token');
+  assert.equal(state.herdId, null);
+  assert.equal(state.token, null);
   assert.equal(state.totalJumps, 120);
   assert.equal(state.dpCount, 1);
   assert.equal(state.pending.length, 1);
