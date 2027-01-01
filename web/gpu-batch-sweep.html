@@ -39,7 +39,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 import { PUZZLE, TARGET_PUBKEY, A, W, SPACING, MEAN_JUMP, HERD_SIZE, CONFIG_FINGERPRINT } from './engine/params.js';
 const $=id=>document.getElementById(id);
 const lines=[];
-function log(v){lines.push(typeof v==='string'?v:JSON.stringify(v));$('log').textContent=lines.join('\\n');$('log').scrollTop=$('log').scrollHeight;}
+function log(v){lines.push(typeof v==='string'?v:JSON.stringify(v));$('log').textContent=lines.join('\n');$('log').scrollTop=$('log').scrollHeight;}
 function status(v){$('status').textContent=v;log(v);}
 const ROUNDS_LIST=[32,64,128],TRIALS=2,BATCHES=5,DP_BITS=8;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
