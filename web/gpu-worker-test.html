@@ -378,6 +378,12 @@ function spawnWorker() {
   };
 }
 
+async function releaseWorker(handle) {
+  handle.send({ type: 'release-gpu' });
+  await handle.waitFor(m => m.type === 'gpu-released', { desc: 'GPU device release', timeoutMs: 15000 });
+  handle.terminate();
+}
+
 function makeWorkerConfig({ dpBits, fixedRounds, fixedBatches, shaderText } = {}) {
   const cfg = {
     puzzle: PUZZLE,
@@ -631,7 +637,7 @@ $('run').addEventListener('click', async () => {
     const s1 = stopped1.snapshot;
     const rt = Kangaroo.fromSnapshot(makeKangConfig(8), s1).snapshot();
     check(JSON.stringify(rt) === JSON.stringify(s1), 'B1 snapshot round-trips through fromSnapshot');
-    w1.terminate();
+    await releaseWorker(w1);
 
     setStatus('B2: invalid-jump rollback (patched shader, real Worker)...');
     const patchedInvalid = patchShader(
@@ -663,7 +669,7 @@ $('run').addEventListener('click', async () => {
       if (refDps.length !== gotDps.length || refDps.some((v, j) => v !== gotDps[j])) rollbackDpOk = false;
     }
     check(rollbackDpOk, 'B2 rollback batches emit CPU DP records only');
-    w2.terminate();
+    await releaseWorker(w2);
 
     setStatus('B3: overflow rollback (patched shader, real Worker)...');
     const patchedOverflow = patchShader(
@@ -683,7 +689,7 @@ $('run').addEventListener('click', async () => {
     const ref3 = await referenceAfter(stopped3.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped3.snapshot) === JSON.stringify(ref3.snapshot()),
       'B3 overflow flag forces rollback to exact CPU state', `jumped=${stopped3.snapshot.jumped}`);
-    w3.terminate();
+    await releaseWorker(w3);
 
     setStatus('B4: DP capacity rollback (dpBits=1, 130 rounds, maxDps 65536)...');
     const w4 = spawnWorker();
@@ -704,7 +710,7 @@ $('run').addEventListener('click', async () => {
     check(got4Dps.length === ref4Dps.length && got4Dps.every((v, i) => v === ref4Dps[i]),
       'B4 CPU fallback emits the full DP set (no partial GPU results)',
       `worker=${got4Dps.length} cpu=${ref4Dps.length}`);
-    w4.terminate();
+    await releaseWorker(w4);
 
     setStatus('B5: snapshot restore into a fresh Worker...');
     const w5 = spawnWorker();
@@ -722,7 +728,7 @@ $('run').addEventListener('click', async () => {
     const cont5 = await referenceAfter(stopped5.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped5.snapshot) === JSON.stringify(cont5.snapshot()),
       'B5 restored worker continues byte-identical to CPU', `jumped=${stopped5.snapshot.jumped}`);
-    w5.terminate();
+    await releaseWorker(w5);
 
     setStatus('B6: stop behavior (production dpBits=26 config)...');
     const w6 = spawnWorker();
@@ -741,7 +747,7 @@ $('run').addEventListener('click', async () => {
     const quiet = await new Promise(resolve =>
       setTimeout(() => resolve(w6.queue.filter(m => m.type === 'progress').length), 800));
     check(quiet === 0, 'B6 no progress messages after stopped', `extras=${quiet}`);
-    w6.terminate();
+    await releaseWorker(w6);
 
     // ------------------------------------------------------------------ done
     const failedCount = results.filter(r => !r.ok).length;
