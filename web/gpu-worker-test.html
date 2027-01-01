@@ -146,11 +146,18 @@ const gpuDpKey = (words, off) =>
 function makeBuffer(device, data, usage) {
   return device.createBuffer({ size: Math.max(4, data.byteLength), usage: usage | GPUBufferUsage.COPY_DST });
 }
-async function waitForQueue(device, lostSignal) {
+async function waitForQueue(device, lostSignal, stage = 'unnamed') {
+  const started = performance.now();
+  log({ gpuQueueWait: { stage, state: 'begin' } });
   await Promise.race([
     device.queue.onSubmittedWorkDone(),
-    lostSignal.then(info => { throw new Error(`GPU device lost: ${info.reason || 'unknown'}`); })
+    lostSignal.then(info => {
+      throw new Error(
+        `GPU device lost during ${stage}: reason=${info.reason || 'unknown'}; message=${info.message || 'none'}; elapsedMs=${Math.round(performance.now() - started)}`
+      );
+    })
   ]);
+  log({ gpuQueueWait: { stage, state: 'complete', elapsedMs: Math.round(performance.now() - started) } });
 }
 async function compileShader(device, label, source) {
   const mod = device.createShaderModule({ label, code: source });
@@ -220,7 +227,7 @@ async function dispatchV1(device, pipeline, cfg, jumps, initial, rounds, maxDps,
       inputEncoder.copyBufferToBuffer(part.buffer, 0, inputReadback, part.offset, part.expected.byteLength);
     }
     device.queue.submit([inputEncoder.finish()]);
-    await waitForQueue(device, lostSignal);
+    await waitForQueue(device, lostSignal, 'direct-input-buffer-readback');
     await Promise.race([inputReadback.mapAsync(GPUMapMode.READ), lostSignal]);
     const inputWords = new Uint32Array(inputReadback.getMappedRange().slice(0));
     const inputDetails = {};
@@ -270,7 +277,7 @@ async function dispatchV1(device, pipeline, cfg, jumps, initial, rounds, maxDps,
   pass.dispatchWorkgroups(Math.max(1, Math.ceil(cfg.herdSize / 64)));
   pass.end();
   device.queue.submit([enc.finish()]);
-  await waitForQueue(device, lostSignal);
+  await waitForQueue(device, lostSignal, 'compute-dispatch');
   const validationError = await device.popErrorScope();
   if (validationError) throw new Error(`validation: ${validationError.message}`);
 
@@ -286,7 +293,7 @@ async function dispatchV1(device, pipeline, cfg, jumps, initial, rounds, maxDps,
     e2.copyBufferToBuffer(dpCountB, 0, staging, cOff, 4);
     e2.copyBufferToBuffer(statusB, 0, staging, sOff, 4);
     device.queue.submit([e2.finish()]);
-    await waitForQueue(device, lostSignal);
+    await waitForQueue(device, lostSignal, 'output-buffer-readback');
     await Promise.race([staging.mapAsync(GPUMapMode.READ), lostSignal]);
     const mapped = staging.getMappedRange();
     const words = new Uint32Array(mapped.slice(0));
@@ -510,7 +517,7 @@ $('run').addEventListener('click', async () => {
     device.lost.then(info => {
       if (!intentionalDestroy) {
         lostResolve({ reason: info.reason || 'unknown', message: info.message || '' });
-        log(`DEVICE LOST: ${info.reason || 'unknown'}`);
+        log(`DEVICE LOST: reason=${info.reason || 'unknown'} message=${info.message || 'none'}`);
       }
     });
 
