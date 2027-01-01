@@ -30,7 +30,7 @@ assert.doesNotMatch(worker, /ROUND_SIZE|kang\.step\(4\)/, 'fixed four-jump pacin
 assert.match(policy, /targetSliceMs/);
 assert.match(policy, /initialBatchJumps/);
 assert.match(policy, /maxBatchJumps/);
-assert.match(sw, /puzzle140-shell-v6/);
+assert.match(sw, /puzzle140-shell-v7/);
 assert.match(sw, /\.\/engine\/resource-policy\.js/);
 
 console.log('PASS: background visibility never stops the Worker');
