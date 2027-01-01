@@ -119,13 +119,18 @@ const onWorkerSource = extract(
   'function stopWorker()'
 );
 
+const makeSessionRecordSource = extract(
+  'function makeSessionRecord()',
+  'function persist()'
+);
+
 const persistSource = extract(
   'function persist()',
-  'function persistPendingQueue()'
+  'function persistPendingQueue(dps)'
 );
 
 const queueSource = extract(
-  'function persistPendingQueue()',
+  'function persistPendingQueue(dps)',
   'async function apiGet(path)'
 );
 
@@ -134,6 +139,7 @@ const queueSource = extract(
 // --------------------------------------------------
 
 const store = new Map();
+const queueStore = new Map();
 const elements = new Map();
 
 for (const id of [
@@ -190,6 +196,16 @@ const sandbox = {
 
   dbPut: async (key, value) => {
     store.set(key, structuredClone(value));
+  },
+  dbPutSessionMetadata: async (key, value) => {
+    store.set(key, structuredClone(value));
+  },
+  dbQueueAppend: async (key, dps, record) => {
+    const next = [...(queueStore.get(key) || []), ...dps.map(dp => ({ ...dp }))];
+    queueStore.set(key, next);
+    const nextQueueChunkId = (Number.isSafeInteger(record.nextQueueChunkId) ? record.nextQueueChunkId : 0) + 1;
+    store.set(key, { ...structuredClone(record), queueCount: next.length, nextQueueChunkId });
+    return { queueCount: next.length, nextQueueChunkId };
   },
 
   document: {
@@ -250,6 +266,7 @@ function processLocalDPs(dps) {
   return Promise.resolve();
 }
 
+${makeSessionRecordSource}
 ${persistSource}
 ${queueSource}
 ${onWorkerSource}
