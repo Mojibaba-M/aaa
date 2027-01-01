@@ -970,6 +970,7 @@ async function loop() {
         rate: Math.round(rate),
         dps: mapDps(dps),
         gpuTiming: backend === 'gpu' && dps.gpuTiming ? dps.gpuTiming : null,
+        batchMs: batchElapsedMs,
         // Diagnostic telemetry: reports the backend that actually completed this batch.
         backend,
         gpu: {
