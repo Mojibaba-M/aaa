@@ -18,6 +18,11 @@ function extract(startMarker, endMarker) {
   return source.slice(start, end).trim();
 }
 
+const makeSessionRecordSource = extract(
+  'function makeSessionRecord()',
+  'function persist()'
+);
+
 const persistSource = extract(
   'function persist()',
   'async function apiGet(path)'
@@ -83,13 +88,12 @@ const sandbox = {
     logs.push(String(message));
   },
   updateSyncStatus() {},
-  dbPut: async (key, value) => {
-    if (failNextSave) {
-      failNextSave = false;
-      throw new Error('Simulated local storage failure');
-    }
+  dbPut: async (key, value) => { store.set(key, structuredClone(value)); },
+  dbPutSessionMetadata: async (key, value) => {
+    if (failNextSave) { failNextSave = false; throw new Error('Simulated local storage failure'); }
     store.set(key, structuredClone(value));
-  }
+  },
+  dbQueueConsumeAndPutSession: async (key, dps, record) => { store.set(key, structuredClone(record)); return 0; }
 };
 
 const harness = `
@@ -100,6 +104,13 @@ let totalJumps = 0;
 let dpCount = 0;
 let saveChain = Promise.resolve();
 let flushing = false;
+let dpPipelineBlocked = false;
+let dpPipelineChain = Promise.resolve();
+let resolverProcessingChain = Promise.resolve();
+let resolverReady = true;
+let resolverBlocked = false;
+let resolverInstance = {};
+async function processLocalDPs() {}
 let dbReady = true;
 let db = {};
 let herdId = 7001;
@@ -111,6 +122,7 @@ function isLocalSession(s = session) { return !!s && s.mode === 'local'; }
 function validAddr(value) { return typeof value === 'string' && value.length > 20; }
 async function allocateHerd() { throw new Error('Unexpected Herd allocation in linked-session test'); }
 
+${makeSessionRecordSource}
 ${persistSource}
 ${flushSource}
 
