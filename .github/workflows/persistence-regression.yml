@@ -12,7 +12,22 @@ jobs:
   app-persistence:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Select source ref
+        id: source
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "ref=${{ github.event.pull_request.head.ref }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download source files through GitHub raw
+        env:
+          SOURCE_REF: ${{ steps.source.outputs.ref }}
+        run: |
+          mkdir -p web tools
+          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/web/app.js" -o web/app.js
+          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/tools/test-app-persistence.mjs" -o tools/test-app-persistence.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
