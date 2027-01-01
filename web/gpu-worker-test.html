@@ -577,6 +577,21 @@ $('run').addEventListener('click', async () => {
     check(gpuA4.arithmeticOverflow, 'A4 192-bit overflow sets dpCount bit 31',
       `rawDpCount=${gpuA4.rawDpCount} status=${gpuA4.status} overflow=${gpuA4.arithmeticOverflow}`);
 
+    // The direct-kernel device is no longer needed by section B. Release it
+    // before creating Worker-owned devices so the test does not consume an
+    // extra WebGPU device slot throughout the six-Worker lifecycle sequence.
+    if (device) {
+      intentionalDestroy = true;
+      const directDevice = device;
+      directDevice.destroy();
+      await Promise.race([
+        directDevice.lost,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out releasing direct-kernel WebGPU device')), 10000))
+      ]);
+      device = null;
+      log('Released direct-kernel WebGPU device before Worker lifecycle tests.');
+    }
+
     // ============================ B. worker tests ============================
     setStatus('B1: worker soak (real Worker, fixed 32-round batches)...');
     const w1 = spawnWorker();
@@ -597,6 +612,7 @@ $('run').addEventListener('click', async () => {
       if (p.jumps - prevJumps !== 32 * HERD_SIZE) jumpCountOk = false;
       prevJumps = p.jumps;
       batches1.push(p);
+      log(`B1 GPU timing batch ${i + 1}: ${JSON.stringify(p.gpuTiming || null)}`);
       setStatus(`B1: received GPU batch ${i + 1}/3; verifying ${p.dps.length} DP records...`);
       for (let j = 0; j < p.dps.length; j++) {
         dpTotal++;
