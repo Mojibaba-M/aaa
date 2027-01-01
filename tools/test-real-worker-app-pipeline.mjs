@@ -119,6 +119,11 @@ const onWorkerSource = extract(
   'function stopWorker()'
 );
 
+const makeSessionRecordSource = extract(
+  'function makeSessionRecord()',
+  'function persist()'
+);
+
 const persistSource = extract(
   'function persist()',
   'function persistPendingQueue(dps)'
@@ -134,6 +139,7 @@ const queueSource = extract(
 // --------------------------------------------------
 
 const store = new Map();
+const queueStore = new Map();
 const elements = new Map();
 
 for (const id of [
@@ -188,8 +194,22 @@ const sandbox = {
   requestSnapshot() {},
   stopWorker() {},
 
-  dbPut: async (key, value) => {
+  dbPut: async (key, value) => { store.set(key, structuredClone(value)); },
+  dbPutSessionMetadata: async (key, value) => {
     store.set(key, structuredClone(value));
+  },
+  dbQueueAppend: async (key, dps, record) => {
+    const previous = store.get(key) || record;
+    const queue = queueStore.get(key) || [];
+    queue.push(...structuredClone(dps));
+    queueStore.set(key, queue);
+    const queueCount = (previous.queueCount || 0) + dps.length;
+    const nextQueueChunkId = (previous.nextQueueChunkId || 0) + 1;
+    const copy = structuredClone(record);
+    copy.queueCount = queueCount;
+    copy.nextQueueChunkId = nextQueueChunkId;
+    store.set(key, copy);
+    return { queueCount, nextQueueChunkId };
   },
 
   document: {
@@ -250,6 +270,7 @@ function processLocalDPs(dps) {
   return Promise.resolve();
 }
 
+${makeSessionRecordSource}
 ${persistSource}
 ${queueSource}
 ${onWorkerSource}
@@ -463,14 +484,16 @@ async function main() {
     const savedProgress = store.get('active-session');
 
     assert.ok(savedProgress);
-    assert.equal(savedProgress.pending.length, progress.dps.length);
+    const queuedProgress = structuredClone(queueStore.get('active-session') || []);
+    assert.equal(savedProgress.queueCount, progress.dps.length);
     assert.equal(savedProgress.dpCount, progress.dps.length);
+    assert.equal(Object.hasOwn(savedProgress, 'pending'), false);
     
     console.log('DEBUG saved totalJumps:', savedProgress.totalJumps);
     console.log('DEBUG saved session totalJumps:', savedProgress.session?.totalJumps);
     console.log('DEBUG memory totalJumps:', state.totalJumps);
     console.log('DEBUG saved keys:', Object.keys(savedProgress));
-    console.log('DEBUG saved DP count:', savedProgress.pending.length);
+    console.log('DEBUG saved DP count:', queuedProgress.length);
     console.log('DEBUG saved dpCount:', savedProgress.dpCount);
     
     assert.equal(savedProgress.totalJumps, 0);
@@ -480,7 +503,7 @@ async function main() {
         'x', 'yParity', 'herdId', 'tame', 'index', 'dist'
       ]) {
         assert.equal(
-          savedProgress.pending[i][key],
+          queuedProgress[i][key],
           progress.dps[i][key],
           'Persisted DP mismatch at ' + i + ', field ' + key
         );
@@ -515,14 +538,16 @@ assert.ok(finalSavedState);
 assert.equal(finalSavedState.snapshot.jumped, stopped.snapshot.jumped);
 assert.equal(finalSavedState.totalJumps, api.getState().totalJumps);
 assert.equal(finalSavedState.dpCount, progress.dps.length);
-assert.equal(finalSavedState.pending.length, progress.dps.length);
+assert.equal(finalSavedState.queueCount, progress.dps.length);
+assert.equal(Object.hasOwn(finalSavedState, 'pending'), false);
+const queuedFinal = structuredClone(queueStore.get('active-session') || []);
 
 for (let i = 0; i < progress.dps.length; i++) {
   for (const key of [
     'x', 'yParity', 'herdId', 'tame', 'index', 'dist'
   ]) {
     assert.equal(
-      finalSavedState.pending[i][key],
+      queuedFinal[i][key],
       progress.dps[i][key],
       'Final persisted DP mismatch: ' + key
     );
@@ -545,7 +570,7 @@ console.log('PASS: Final jump counter persisted');
     );
 
     assert.equal(
-      finalSavedState.pending.length,
+      finalSavedState.queueCount,
       progress.dps.length
     );
 
@@ -562,15 +587,10 @@ console.log('PASS: Final jump counter persisted');
 
     console.log('7. Checking storage isolation...');
 
-    const originalX = finalSavedState.pending[0].x;
-    const detached = structuredClone(finalSavedState);
-
-    detached.pending[0].x = 'b'.repeat(64);
-
-    assert.equal(
-      store.get('active-session').pending[0].x,
-      originalX
-    );
+    const originalX = queuedFinal[0].x;
+    const detached = structuredClone(queuedFinal);
+    detached[0].x = 'b'.repeat(64);
+    assert.equal(queueStore.get('active-session')[0].x, originalX);
 
     console.log('PASS: Persisted records are independent copies');
 
