@@ -340,6 +340,7 @@ function compareState(cpu, gpu, cfg) {
 }
 
 // ---------------------------------------------------------------- worker harness
+const activeWorkers = new Set();
 function spawnWorker() {
   const w = new Worker('./gpu-worker.js', { type: 'module' });
   const queue = [];
@@ -355,6 +356,7 @@ function spawnWorker() {
     if (idx >= 0) waiters.splice(idx, 1)[0].resolve({ type: 'error', error: e.message });
     else queue.push({ type: 'error', error: e.message || 'worker error' });
   };
+  activeWorkers.add(w);
   return {
     worker: w,
     send: msg => w.postMessage(msg),
@@ -371,7 +373,7 @@ function spawnWorker() {
         waiters.push({ pred: myPred });
       });
     },
-    terminate: () => w.terminate(),
+    terminate: () => { activeWorkers.delete(w); w.terminate(); },
     queue
   };
 }
@@ -584,6 +586,8 @@ $('run').addEventListener('click', async () => {
     check(batches1.length === 3 && batches1[2].gpu && batches1[2].gpu.gpuBatches === 3, 'B1 GPU batch counter reached 3', JSON.stringify(batches1.map(p => p.gpu && p.gpu.gpuBatches)));
 
     const stopped1 = await w1.waitFor(m => m.type === 'stopped', { desc: 'auto-stopped after exactly 3 batches' });
+    check(BigInt(stopped1.snapshot.jumped) === 3n * 32n * BigInt(HERD_SIZE),
+      'B1 Worker stops at exactly three batches', `jumped=${stopped1.snapshot.jumped}`);
     const ref1 = referenceAfter(stopped1.snapshot.jumped, 8, 32);
     check(JSON.stringify(stopped1.snapshot) === JSON.stringify(ref1.snapshot()),
       'B1 final snapshot byte-identical to CPU reference', `jumped=${stopped1.snapshot.jumped}`);
@@ -731,6 +735,12 @@ $('run').addEventListener('click', async () => {
     window.__gpuWorkerTestResults = { results, pass: false, error: String(e?.message || e) };
     setStatus(`Error: ${e?.message || e}`);
   } finally {
+    // Always release every experimental Worker and its WebGPU device,
+    // including when a test assertion or timeout aborts the suite.
+    for (const worker of activeWorkers) {
+      try { worker.terminate(); } catch {}
+    }
+    activeWorkers.clear();
     if (device) {
       intentionalDestroy = true;
       try { device.destroy(); } catch {}
