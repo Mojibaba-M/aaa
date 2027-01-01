@@ -166,3 +166,30 @@ accept missing batch IDs. The Worker validation was correct and was not weakened
 The full-persistence test and two collision tests have NOT yet been rerun on Windows
 after these fixes. This Linux review environment cannot execute them because the
 packaged `workerd` native binary is Windows-only. They remain pending Surface validation.
+
+
+### 2027-01-01 CI verification update
+
+The Windows validation script completed successfully on a GitHub-hosted Windows
+runner using Node 22.24.0. The run covered the isolated Chromium LocalResolver
+store test and all eight gates in tools/run-surface-validation.ps1: local
+Worker/D1 integration, full D1 persistence, D1 restart, DP collision, DP
+validation, Worker collision/restart recovery, full offline-to-manual-sync
+E2E, and browser lifecycle recovery.
+
+The first run exposed a test-harness race: the browser tests waited for the
+configuration-ready log entry but called the test Worker before asynchronous
+LocalResolver initialization had completed. The production guard correctly
+blocked that premature start. Both browser tests now wait for an explicit
+LocalResolver-ready state (or fail with the initialization diagnostic) before
+starting the test Worker. No safety guard was weakened.
+
+The Windows run passed after that correction. The expanded Node regression job
+also passed on the same PR commit. The separate expanded Linux browser suite,
+including resolver scale/stress cases, was still running when this note was
+written. See PR #4 and its Actions runs for final status.
+
+All Windows tests used temporary local D1 and disposable Chromium profiles.
+They did not access production API or remote D1, and did not deploy, migrate
+production, submit live DPs, claim, sign, or broadcast. GPU remains disabled in
+the app and still requires separate real-device validation.
