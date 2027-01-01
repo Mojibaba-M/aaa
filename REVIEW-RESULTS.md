@@ -193,3 +193,31 @@ All Windows tests used temporary local D1 and disposable Chromium profiles.
 They did not access production API or remote D1, and did not deploy, migrate
 production, submit live DPs, claim, sign, or broadcast. GPU remains disabled in
 the app and still requires separate real-device validation.
+
+
+## 2027-01-01 additional Windows Surface confirmation
+
+After the r9 harness corrections, the user reran the complete
+`tools/run-surface-validation.ps1` on the Windows Surface with Node.js
+22.21.0. All eight suites passed:
+
+- Local Worker + isolated D1 integration.
+- Canonical D1 migrations, all five core tables, and restart persistence.
+- D1 restart.
+- Synthetic tame/wild collision and exact test-key recovery.
+- DP validation, batch idempotency, and interrupted-batch recovery.
+- Worker collision recovery across Worker restart.
+- Actual browser offline-to-manual-sync E2E, including dropped-response retry
+  with the identical batch ID and payload.
+- Real Chromium lifecycle, IndexedDB persistence, offline restart, snapshot
+  recovery, and continuation.
+
+The browser lifecycle run produced 130,554 test-session DP records through
+the app-owned CPU Worker and independently verified all six stored DP fields.
+This uses the test harness configuration and is not a production-difficulty
+throughput benchmark or a solve of Puzzle 140.
+
+The missing `web/favicon.ico` request emitted a server-side ENOENT warning,
+but the browser lifecycle test completed successfully. No production API,
+remote D1, deployment, live submission, real puzzle key, claim, signing, or
+broadcast was accessed or performed. GPU remains disabled in the app.
