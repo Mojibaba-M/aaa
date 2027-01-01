@@ -1039,6 +1039,14 @@ self.onmessage = async (event) => {
         stop();
         break;
 
+      // Explicit test-harness teardown: destroy the WebGPU device and buffers
+      // before terminating this Worker, so the next test can request an adapter.
+      case 'release-gpu':
+        running = false;
+        disableGpu('GPU released by test harness');
+        self.postMessage({ type: 'gpu-released' });
+        break;
+
       default:
         throw new Error(
           `Unknown worker command: ${String(m.type)}`
