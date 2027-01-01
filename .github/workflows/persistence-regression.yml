@@ -5,25 +5,13 @@ on:
       - 'web/app.js'
       - 'tools/test-app-persistence.mjs'
       - '.github/workflows/persistence-regression.yml'
-  push:
-    branches:
-      - fix/app-persistence-test-queue-v2
 jobs:
   app-persistence:
     runs-on: ubuntu-latest
     steps:
-      - name: Select source ref
-        id: source
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "ref=${{ github.event.pull_request.head.ref }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
       - name: Download source files through GitHub raw
         env:
-          SOURCE_REF: ${{ steps.source.outputs.ref }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           mkdir -p web tools
           curl --fail --location --silent --show-error "https://raw.githubusercontent.com/Mojibaba-M/aaa/${SOURCE_REF}/web/app.js" -o web/app.js
